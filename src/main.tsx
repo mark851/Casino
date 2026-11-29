@@ -2,6 +2,9 @@ import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { initAutoRotateRuntime } from './utils/orientation';
+
+initAutoRotateRuntime();
 
 class RootErrorBoundary extends Component<
   { children: ReactNode },

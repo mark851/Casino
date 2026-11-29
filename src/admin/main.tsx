@@ -2,6 +2,9 @@ import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AdminStandaloneApp } from './AdminApp.tsx';
 import '../index.css';
+import { initAutoRotateRuntime } from '../utils/orientation';
+
+initAutoRotateRuntime();
 
 class AdminErrorBoundary extends Component<
   { children: ReactNode },

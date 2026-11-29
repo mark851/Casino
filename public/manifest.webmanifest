@@ -1,0 +1,19 @@
+{
+  "name": "CASINO ROYALE — Kampala Gaming Arena",
+  "short_name": "CASINO ROYALE",
+  "description": "Play authentic Ugandan Matatu, Ludo Master, Kampala Chess, and Uganda Drafts with auto-rotate responsive table support.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#050806",
+  "background_color": "#050806",
+  "icons": [
+    {
+      "src": "/src/assets/images/matatu_crown_crest_1794421555026.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { enableAutoRotateMode } from '../utils/orientation';
 
 export function useGameFullscreen(containerRef: RefObject<HTMLElement | null>) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -6,9 +7,15 @@ export function useGameFullscreen(containerRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const onChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
+      enableAutoRotateMode();
+      window.dispatchEvent(new Event('resize'));
     };
     document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
+    window.addEventListener('orientationchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      window.removeEventListener('orientationchange', onChange);
+    };
   }, []);
 
   const toggleFullscreen = useCallback(async () => {
@@ -24,6 +31,8 @@ export function useGameFullscreen(containerRef: RefObject<HTMLElement | null>) {
       }
     } catch {
       setIsFullscreen((prev) => !prev);
+    } finally {
+      enableAutoRotateMode();
     }
   }, [containerRef]);
 
