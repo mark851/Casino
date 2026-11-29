@@ -58,7 +58,7 @@ export const GameTablePage: React.FC = () => {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const { firebaseUser, userDoc, playerProfile, wallet, systemSettings } = useAuth();
-  const { players, friends, onlinePlayers } = useSocial();
+  const { players, friends, onlinePlayers, autoInviteOnlinePlayersToRoom } = useSocial();
 
   const localEngineRef = useRef<LocalTableEngine | null>(null);
   const arenaContainerRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +73,7 @@ export const GameTablePage: React.FC = () => {
   const prevStatusRef = useRef<string | null>(null);
   const prevLudoSignalRef = useRef<string>('');
   const prevLudoTokensRef = useRef<Record<string, number[]> | null>(null);
+  const prevMatatuSigRef = useRef<string>('');
   const profileIdentityRef = useRef({
     displayName: 'Matatu Player',
     playerId: 'PLAYER',
@@ -108,6 +109,7 @@ export const GameTablePage: React.FC = () => {
     playerId: string;
   } | null>(null);
   const [inviteSearch, setInviteSearch] = useState('');
+  const [autoInviteNote, setAutoInviteNote] = useState('');
 
   useEffect(() => {
     if (gameState?.entryFeeUgx) {
@@ -265,6 +267,39 @@ export const GameTablePage: React.FC = () => {
         yellow: [...(ludo.tokensByColor.yellow || [])],
         blue: [...(ludo.tokensByColor.blue || [])],
       };
+    } else if (!gameState.gameType || gameState.gameType === 'matatu') {
+      const matatuSig = `${gameState.turnCount}:${gameState.lastActionText}:${gameState.status}:${gameState.winnerUid || ''}`;
+      if (prevMatatuSigRef.current && prevMatatuSigRef.current !== matatuSig) {
+        if (prevStatusRef.current === 'waiting' && gameState.status === 'in_progress') {
+          soundFx.play('matatu-deal');
+        } else if (prevStatusRef.current !== 'completed' && gameState.status === 'completed') {
+          soundFx.play(gameState.winnerUid === myUid ? 'matatu-win' : 'matatu-lose');
+        } else if (gameState.status === 'in_progress') {
+          const act = (gameState.lastActionText || '').toLowerCase();
+          if (act.includes('cut the penalty') || act.includes('7♦')) {
+            soundFx.play('matatu-cutter');
+          } else if (/drew\s+[2-9]/.test(act)) {
+            soundFx.play('matatu-penalty');
+          } else if (act.includes('penalty')) {
+            soundFx.play('matatu-attack-2');
+          } else if (act.includes('skipped')) {
+            soundFx.play('matatu-skip');
+          } else if (act.includes('direction reversed')) {
+            soundFx.play('matatu-reverse');
+          } else if (act.includes('plays again')) {
+            soundFx.play('matatu-again');
+          } else if (act.includes('played ace')) {
+            soundFx.play('matatu-ace');
+          } else if (act.includes('kadi moja')) {
+            soundFx.play('matatu-kadi-moja');
+          } else if (act.includes('drew 1 card')) {
+            soundFx.play('matatu-draw');
+          } else if (act.includes('played')) {
+            soundFx.play('matatu-play');
+          }
+        }
+      }
+      prevMatatuSigRef.current = matatuSig;
     } else {
       if (prevTurnUidRef.current && prevTurnUidRef.current !== gameState.currentTurnUid) {
         soundFx.play('card-flip');
@@ -275,7 +310,7 @@ export const GameTablePage: React.FC = () => {
     }
     prevTurnUidRef.current = gameState.currentTurnUid;
     prevStatusRef.current = gameState.status;
-  }, [gameState]);
+  }, [gameState, myUid]);
 
   // Turn countdown clock
   useEffect(() => {
@@ -524,7 +559,6 @@ export const GameTablePage: React.FC = () => {
       setPendingAceCard(card);
       return;
     }
-    soundFx.play('match');
     sendCommand({ type: 'PLAY_CARD', cardId: card.id });
   };
 
@@ -848,14 +882,33 @@ export const GameTablePage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowInvitePicker(true)}
-                  className="gold-shimmer-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold cursor-pointer"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Invite Online Friend</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const sent = await autoInviteOnlinePlayersToRoom(gameState.roomId);
+                      setAutoInviteNote(
+                        sent > 0
+                          ? `Sent ${sent} play request${sent > 1 ? 's' : ''} to online players.`
+                          : 'All available seats are already invited.'
+                      );
+                    }}
+                    className="rounded-full border border-[#9CE800]/60 bg-[#073A22] px-4 py-2 text-xs font-extrabold text-[#9CE800] hover:bg-[#0B5030] cursor-pointer"
+                  >
+                    Auto-Invite Players
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInvitePicker(true)}
+                    className="gold-shimmer-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-extrabold cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Invite Online Friend</span>
+                  </button>
+                </div>
+                {autoInviteNote && (
+                  <p className="w-full text-[11px] font-semibold text-[#9CE800]">{autoInviteNote}</p>
+                )}
               </div>
             )}
 
@@ -953,10 +1006,13 @@ export const GameTablePage: React.FC = () => {
               playableCardIds={playableCardIds}
               isFullscreen={isFullscreen}
               onToggleFullscreen={() => void toggleFullscreen()}
+              canChangePlayerCount={!hasStaked && !isTournamentMatch && gameState.status === 'waiting'}
+              onChangePlayerCount={(count) =>
+                sendCommand({ type: 'SET_PLAYER_COUNT', maxPlayers: count })
+              }
               onCardClick={handleCardClick}
               onDrawCard={() => {
                 if (!hasStaked) return;
-                soundFx.play('card-flip');
                 sendCommand({ type: 'DRAW_CARD' });
               }}
               onStartGame={() => {
@@ -1097,7 +1153,6 @@ export const GameTablePage: React.FC = () => {
                     key={s}
                     type="button"
                     onClick={() => {
-                      soundFx.play('match');
                       sendCommand({
                         type: 'PLAY_CARD',
                         cardId: pendingAceCard.id,
@@ -1149,13 +1204,32 @@ export const GameTablePage: React.FC = () => {
               </button>
             </div>
 
-            <input
-              type="text"
-              value={inviteSearch}
-              onChange={(e) => setInviteSearch(e.target.value)}
-              placeholder="Search friend name or Player ID…"
-              className="w-full rounded-xl border border-white/15 bg-[#04120B] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-[#FFD76A] focus:outline-none"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={inviteSearch}
+                onChange={(e) => setInviteSearch(e.target.value)}
+                placeholder="Search friend name or Player ID…"
+                className="flex-1 min-w-0 rounded-xl border border-white/15 bg-[#04120B] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-[#FFD76A] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const sent = await autoInviteOnlinePlayersToRoom(gameState.roomId);
+                  setAutoInviteNote(
+                    sent > 0
+                      ? `Auto-invited ${sent} online player${sent > 1 ? 's' : ''}!`
+                      : 'Table seats already filled or invited.'
+                  );
+                }}
+                className="rounded-xl border border-[#9CE800]/60 bg-[#073A22] px-3 py-2 text-xs font-bold text-[#9CE800] hover:bg-[#0B5030] cursor-pointer shrink-0"
+              >
+                Auto-Invite
+              </button>
+            </div>
+            {autoInviteNote && (
+              <p className="text-[11px] font-semibold text-[#9CE800]">{autoInviteNote}</p>
+            )}
 
             <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
               {players

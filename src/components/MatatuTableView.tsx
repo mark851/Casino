@@ -1,12 +1,28 @@
 import React, { useRef } from 'react';
-import { Crown, RotateCcw, RotateCw, Sparkles, Zap } from 'lucide-react';
+import { Crown, RotateCcw, RotateCw, Sparkles, Volume2, Zap } from 'lucide-react';
 import { PlayingCard, type CardDeckVariant } from './PlayingCard';
 import { ThreeMatatuTable } from './three/ThreeMatatuTable';
 import { useGameFullscreen } from '../hooks/useGameFullscreen';
 import { SUIT_LABELS, SUIT_SYMBOLS } from '../shared/matatuRules';
+import { soundFx, type SoundEffectId } from '../utils/sound';
 import tileMatatuRoyaleImg from '../assets/images/tile_matatu_royale_1794598741250.jpg';
 import tileMatatuBlitzImg from '../assets/images/tile_matatu_blitz_1794598742191.jpg';
 import type { PlayingCard as PlayingCardType, SanitizedGameState } from '../shared/types';
+
+const FUNNY_MATATU_SOUNDS: Array<{ id: SoundEffectId; label: string }> = [
+  { id: 'tiktok-vine-boom', label: '💀 Vine Boom' },
+  { id: 'tiktok-bruh', label: '😤 Bruh' },
+  { id: 'tiktok-emotional', label: '💥 Emotional Damage' },
+  { id: 'tiktok-bonk', label: '🔨 Bonk!' },
+  { id: 'tiktok-heheheha', label: '😂 Heheheha' },
+  { id: 'tiktok-why-running', label: '🏃 Why Running?' },
+  { id: 'tiktok-oh-no', label: '😱 Oh No!' },
+  { id: 'tiktok-cut-g', label: '✂️ Cut G!' },
+  { id: 'tiktok-airhorn', label: '🚨 Airhorn' },
+  { id: 'tiktok-metal-pipe', label: '🪴 Metal Pipe' },
+  { id: 'tiktok-violin', label: '🎻 Sad Violin' },
+  { id: 'tiktok-fart', label: '💨 Fart Reverb' },
+];
 
 interface MatatuTableViewProps {
   gameState: SanitizedGameState;
@@ -18,6 +34,8 @@ interface MatatuTableViewProps {
   playableCardIds: Set<string>;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  canChangePlayerCount?: boolean;
+  onChangePlayerCount?: (count: 2 | 3 | 4) => void;
   onCardClick: (card: PlayingCardType) => void;
   onDrawCard: () => void;
   onStartGame: () => void;
@@ -34,6 +52,8 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
   playableCardIds,
   isFullscreen = false,
   onToggleFullscreen,
+  canChangePlayerCount = false,
+  onChangePlayerCount,
   onCardClick,
   onDrawCard,
   onStartGame,
@@ -59,14 +79,14 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
       ref={localContainerRef}
       className={
         !onToggleFullscreen && localFs.isFullscreen
-          ? 'fixed inset-0 z-50 h-dvh w-screen overflow-y-auto bg-[#5B3310] p-1.5 sm:p-2.5'
+          ? 'fixed inset-0 z-50 h-dvh w-screen overflow-y-auto bg-[#1D0E06] p-1.5 sm:p-2.5'
           : `relative overflow-hidden rounded-[22px] border-[2px] ${
-              isBlitz ? 'border-[#C58A28]/75' : 'border-[#9B6226]/75'
-            } bg-[#683C12] p-1 sm:p-1.5 shadow-[0_24px_52px_rgba(0,0,0,0.72)]`
+              isBlitz ? 'border-[#C58A28]/75' : 'border-[#733D19]/85'
+            } bg-[#211007] p-1 sm:p-1.5 shadow-[0_24px_52px_rgba(0,0,0,0.78)]`
       }
     >
-      {/* Warm Wooden Matatu Frame */}
-      <div className="relative overflow-hidden rounded-[18px] border border-[#9E642A]/40 bg-gradient-to-b from-[#7E4A1A] via-[#6B3E15] to-[#58320F]">
+      {/* Warm Dark-Walnut Tavern Matatu Frame */}
+      <div className="relative overflow-hidden rounded-[18px] border border-[#733D19]/45 bg-gradient-to-b from-[#3A1C0B] via-[#261106] to-[#1A0B04]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-2 rounded-[14px] border border-[#C88F42]/15"
@@ -109,7 +129,7 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
             <span className="h-[1px] w-6 sm:w-12 bg-gradient-to-l from-transparent to-[#F2C46D]/75" />
           </div>
 
-          {/* Interactive 3D Wooden Matatu Board */}
+          {/* Interactive 3D Round Walnut Matatu Board */}
           <ThreeMatatuTable
             gameState={gameState}
             viewerUid={viewerUid}
@@ -123,15 +143,35 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
           />
 
           {gameState.status === 'waiting' ? (
-            <div className="mx-auto text-center space-y-2.5 bg-[#291506]/95 rounded-2xl border border-[#E5A93B]/45 px-6 py-4 max-w-md shadow-xl">
+            <div className="mx-auto text-center space-y-3 bg-[#1C0D05]/95 rounded-2xl border border-[#E5A93B]/45 px-6 py-4 max-w-md shadow-xl">
               <div className="flex items-center justify-center gap-1.5 text-[#FFD76A]">
                 <Crown className="h-4 w-4" />
                 <h2 className="font-display text-lg sm:text-xl font-bold text-white">
                   {stakeLocked
-                    ? 'Table Preview — Stake Required'
+                    ? `Table Preview — ${gameState.seats.length} Players Ready`
                     : `Waiting for Players (${gameState.seats.length}/${gameState.maxPlayers})`}
                 </h2>
               </div>
+
+              {canChangePlayerCount && onChangePlayerCount && (
+                <div className="flex items-center justify-center gap-1.5">
+                  {([2, 3, 4] as const).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => onChangePlayerCount(cnt)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        gameState.maxPlayers === cnt
+                          ? 'border-[#FFD76A] bg-[#854D0E]/60 text-[#FFD76A]'
+                          : 'border-[#74401B]/60 bg-[#120803] text-amber-100/75 hover:text-white'
+                      }`}
+                    >
+                      {cnt} Players
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <p className="text-xs text-amber-100/80">
                 {stakeLocked ? (
                   <>
@@ -219,6 +259,24 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* Funny Matatu Reaction Sounds Bar */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#733D19]/50 bg-[#190C04]/90 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFD76A] mr-1">
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>TikTok SFX:</span>
+            </span>
+            {FUNNY_MATATU_SOUNDS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => soundFx.play(item.id)}
+                className="rounded-lg border border-[#8D5224]/55 bg-[#2A1407] px-2.5 py-1 text-[11px] font-bold text-amber-100 hover:border-[#FFD76A] hover:bg-[#42200B] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

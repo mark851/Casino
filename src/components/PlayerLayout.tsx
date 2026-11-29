@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Gamepad2,
@@ -19,11 +19,17 @@ import {
   Crown,
   Trophy,
   Users,
+  Swords,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { useSocial } from '../lib/socialContext';
+import { getStore, notifyStore, subscribeStore } from '../lib/localStore';
+import { saveLocalRoomConfig } from '../lib/roomFallbackService';
+import { MIN_GAME_STAKE_UGX } from '../lib/walletService';
 import { BrandMark } from './BrandMark';
 import { GlobalSoundToggle } from './GlobalSoundToggle';
+import type { PublicRoomSummary } from '../shared/types';
 
 const PLAYER_NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -44,15 +50,76 @@ export const PlayerLayout: React.FC<{ title: string; children: React.ReactNode }
   title,
   children,
 }) => {
-  const { userDoc, playerProfile, systemSettings, logout } = useAuth();
+  const navigate = useNavigate();
+  const { firebaseUser, userDoc, playerProfile, systemSettings, logout } = useAuth();
   const {
     onlinePlayers,
     incomingFriendRequests,
     incomingPendingInvites,
     totalUnreadChats,
     openChatWith,
+    openPublicTables,
+    acceptPlayInvite,
+    declinePlayInvite,
   } = useSocial();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [, setStoreTick] = useState(0);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return subscribeStore(() => setStoreTick((t) => t + 1));
+  }, []);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [notifOpen]);
+
+  const myUid = firebaseUser?.uid || '';
+  const accountNotifs = useMemo(() => {
+    if (!myUid) return [];
+    return [...(getStore().notifications[myUid] || [])].sort(
+      (a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)
+    );
+  }, [myUid]);
+
+  const unreadNotifCount = accountNotifs.filter((n) => !n.read).length;
+  const totalTopNotifications =
+    openPublicTables.length + incomingPendingInvites.length + unreadNotifCount;
+
+  const handleOpenPublicTable = async (r: PublicRoomSummary) => {
+    if (!myUid) return;
+    const existing = getStore().rooms[r.roomId];
+    await saveLocalRoomConfig({
+      roomId: r.roomId,
+      roomCode: r.roomCode,
+      name: r.name,
+      hostUid: r.hostUid,
+      hostName: r.hostName,
+      isPrivate: r.isPrivate,
+      gameType: r.gameType || 'matatu',
+      mode: r.mode,
+      maxPlayers: r.maxPlayers,
+      entryFeeUgx: r.entryFeeUgx || MIN_GAME_STAKE_UGX,
+      playerUids: [
+        ...(existing?.playerUids || [r.hostUid]),
+        myUid,
+      ].filter((v, i, arr) => arr.indexOf(v) === i),
+      aiSeats: existing?.aiSeats || [],
+      status: r.status || 'waiting',
+      createdAt: r.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    });
+    setNotifOpen(false);
+    navigate(`/game/${r.roomId}`);
+  };
 
   const pendingAlerts =
     incomingFriendRequests.length + incomingPendingInvites.length + totalUnreadChats;
@@ -124,6 +191,7 @@ export const PlayerLayout: React.FC<{ title: string; children: React.ReactNode }
           {PLAYER_NAV.map((item) => {
             const Icon = item.icon;
             const isFriendsItem = item.to === '/friends';
+            const isNotifItem = item.to === '/notifications';
             return (
               <NavLink
                 key={item.to}
@@ -152,6 +220,11 @@ export const PlayerLayout: React.FC<{ title: string; children: React.ReactNode }
                       <span className="h-1.5 w-1.5 rounded-full bg-[#9CE800]" />
                       {onlinePlayers.length + 1}
                     </span>
+                  </span>
+                )}
+                {isNotifItem && totalTopNotifications > 0 && (
+                  <span className="rounded-full bg-[#9CE800] px-1.5 py-0.5 font-mono-tabular text-[10px] font-extrabold text-black shrink-0">
+                    {totalTopNotifications}
                   </span>
                 )}
               </NavLink>
@@ -200,6 +273,176 @@ export const PlayerLayout: React.FC<{ title: string; children: React.ReactNode }
             <h1 className="font-display text-lg sm:text-xl font-bold text-white truncate">{title}</h1>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
+            <div ref={notifRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                aria-label="Open public tables and notifications"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#9CE800]/50 bg-[#062E1C] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#FFD76A] whitespace-nowrap cursor-pointer"
+              >
+                <Bell className="h-3.5 w-3.5 text-[#FFD76A]" />
+                <span className="hidden md:inline">Tables &amp; Alerts</span>
+                {totalTopNotifications > 0 && (
+                  <span className="rounded-full bg-[#9CE800] px-1.5 py-0.2 font-mono-tabular text-[10px] font-extrabold text-black">
+                    {totalTopNotifications}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-[min(92vw,390px)] rounded-2xl border border-[#FFD76A]/60 bg-[#04140C] shadow-[0_24px_60px_rgba(0,0,0,0.92)] z-50 overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-[#021009]">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFD76A] flex items-center gap-1.5">
+                      <Bell className="h-3.5 w-3.5" />
+                      <span>Open Tables &amp; Notifications</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-neutral-400 hover:text-white cursor-pointer"
+                      aria-label="Close notifications popover"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="max-h-[70vh] overflow-y-auto divide-y divide-white/10">
+                    {/* Open Public Tables Up Top */}
+                    <div className="p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CE800] flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-[#9CE800] animate-pulse" />
+                          <span>Open Public Tables ({openPublicTables.length})</span>
+                        </p>
+                        <Link
+                          to="/play"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] font-semibold text-[#FFD76A] hover:underline"
+                        >
+                          Lobby →
+                        </Link>
+                      </div>
+
+                      {openPublicTables.length === 0 ? (
+                        <p className="text-xs text-neutral-400">No open public tables right now.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {openPublicTables.slice(0, 6).map((t) => (
+                            <div
+                              key={t.roomId}
+                              className="rounded-xl border border-[#D4AF37]/30 bg-[#072114] px-3 py-2.5 flex items-center justify-between gap-2.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">{t.name}</p>
+                                <p className="text-[11px] font-mono-tabular text-neutral-300 truncate">
+                                  <span className="capitalize">{t.gameType || 'matatu'}</span> ·{' '}
+                                  {t.playerCount}/{t.maxPlayers} ·{' '}
+                                  <span className="text-[#FFD76A] font-semibold">
+                                    UGX {(t.entryFeeUgx || MIN_GAME_STAKE_UGX).toLocaleString()}
+                                  </span>
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleOpenPublicTable(t)}
+                                className="gold-shimmer-btn rounded-full px-3 py-1.5 text-[11px] font-extrabold shrink-0 cursor-pointer"
+                              >
+                                Open Table
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pending Play Requests */}
+                    {incomingPendingInvites.length > 0 && (
+                      <div className="p-3.5 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#FFD76A] flex items-center gap-1.5">
+                          <Swords className="h-3.5 w-3.5" />
+                          <span>Play Requests ({incomingPendingInvites.length})</span>
+                        </p>
+                        {incomingPendingInvites.slice(0, 3).map((inv) => (
+                          <div
+                            key={inv.inviteId}
+                            className="rounded-xl border border-[#9CE800]/35 bg-[#061A10] px-3 py-2.5 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-white truncate">{inv.fromName}</span>
+                              <span className="font-mono-tabular text-[#FFD76A] font-bold shrink-0">
+                                UGX {inv.entryFeeUgx.toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotifOpen(false);
+                                  void acceptPlayInvite(inv);
+                                }}
+                                className="gold-shimmer-btn flex-1 inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold cursor-pointer"
+                              >
+                                <Check className="h-3 w-3" />
+                                <span>Accept &amp; Play</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void declinePlayInvite(inv.inviteId)}
+                                className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-neutral-300 hover:text-white cursor-pointer"
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Account Alerts */}
+                    <div className="p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-300">
+                          Recent Alerts ({unreadNotifCount} unread)
+                        </p>
+                        <Link
+                          to="/notifications"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-[11px] font-semibold text-[#FFD76A] hover:underline"
+                        >
+                          View All →
+                        </Link>
+                      </div>
+                      {accountNotifs.length === 0 ? (
+                        <p className="text-xs text-neutral-400">No recent account alerts.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {accountNotifs.slice(0, 4).map((n) => (
+                            <div
+                              key={n.notificationId}
+                              onClick={() => {
+                                if (!n.read) {
+                                  n.read = true;
+                                  notifyStore();
+                                }
+                              }}
+                              className={`rounded-lg border px-3 py-2 text-xs cursor-pointer ${
+                                n.read
+                                  ? 'border-white/10 bg-white/[0.02] text-neutral-400'
+                                  : 'border-[#D4AF37]/40 bg-[#072114] text-white'
+                              }`}
+                            >
+                              <p className="font-semibold truncate">{n.title}</p>
+                              <p className="text-[11px] text-neutral-300 line-clamp-2">{n.message}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => openChatWith()}

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SUIT_LABELS, SUIT_SYMBOLS } from '../../shared/matatuRules';
 import {
   createStudioRig,
@@ -10,7 +9,12 @@ import {
 } from './studioScene';
 import { FullscreenToggleButton } from '../FullscreenToggleButton';
 import type { CardDeckVariant } from '../PlayingCard';
-import type { PlayingCard as PlayingCardType, SanitizedGameState, Suit } from '../../shared/types';
+import type {
+  PlayingCard as PlayingCardType,
+  SanitizedGameState,
+  SanitizedSeatState,
+  Suit,
+} from '../../shared/types';
 
 interface ThreeMatatuTableProps {
   gameState: SanitizedGameState;
@@ -102,208 +106,132 @@ function drawSuitVector(
   ctx.restore();
 }
 
-function drawVerticalWoodPlanks(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  plankCount: number,
-  seedOffset = 0
-) {
-  const plankW = width / plankCount;
-  const tones = ['#DC9B4D', '#D39042', '#CA8639', '#D99749', '#CE8A3E', '#D79547'];
+function configureTexture(tex: THREE.CanvasTexture, maxAnisotropy: number): THREE.CanvasTexture {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = maxAnisotropy || 1;
+  return tex;
+}
 
-  for (let i = 0; i < plankCount; i += 1) {
-    const px = i * plankW;
-    const baseHex = tones[(i + seedOffset) % tones.length];
-    const pGrad = ctx.createLinearGradient(px, 0, px + plankW, 0);
-    pGrad.addColorStop(0, '#BC7931');
-    pGrad.addColorStop(0.06, baseHex);
-    pGrad.addColorStop(0.52, '#DE9F52');
-    pGrad.addColorStop(0.94, baseHex);
-    pGrad.addColorStop(1, '#B6732C');
-    ctx.fillStyle = pGrad;
-    ctx.fillRect(px, 0, plankW + 1, height);
+function createRoundWalnutTableTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const S = 1536;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const cx = S / 2;
+  const cy = S / 2;
 
-    // Subtle organic vertical pine/oak grain lines
-    for (let g = 0; g < 16; g += 1) {
-      const gx = px + 6 + ((g * 19 + i * 11) % Math.max(12, Math.floor(plankW - 12)));
-      const wobble = ((g + i) % 5) * 3.5 - 7;
+  // Base warm tavern walnut surface
+  ctx.fillStyle = '#6A2E0E';
+  ctx.fillRect(0, 0, S, S);
+
+  // Horizontal tavern walnut planks across round tabletop
+  const plankCount = 12;
+  const plankH = S / plankCount;
+  const tones = ['#773411', '#6D2E0D', '#7F3913', '#662A0B', '#73310E', '#6A2C0C'];
+  for (let p = 0; p < plankCount; p += 1) {
+    const py = p * plankH;
+    const baseHex = tones[p % tones.length];
+    const grad = ctx.createLinearGradient(0, py, 0, py + plankH);
+    grad.addColorStop(0, '#511F06');
+    grad.addColorStop(0.08, baseHex);
+    grad.addColorStop(0.55, '#863F18');
+    grad.addColorStop(0.92, baseHex);
+    grad.addColorStop(1, '#4C1C05');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, py, S, plankH + 1);
+
+    // Horizontal dark/warm oak grain fibers
+    for (let g = 0; g < 18; g += 1) {
+      const gy = py + 6 + ((g * 17 + p * 11) % Math.max(12, Math.floor(plankH - 12)));
+      const wobble = ((g + p) % 5) * 4 - 8;
       ctx.strokeStyle =
-        g % 3 === 0 ? 'rgba(130, 74, 24, 0.18)' : 'rgba(255, 224, 174, 0.10)';
-      ctx.lineWidth = g % 4 === 0 ? 2.0 : 1.1;
+        g % 3 === 0 ? 'rgba(42, 14, 3, 0.24)' : 'rgba(218, 128, 62, 0.11)';
+      ctx.lineWidth = g % 4 === 0 ? 2.1 : 1.1;
       ctx.beginPath();
-      ctx.moveTo(gx, 0);
+      ctx.moveTo(0, gy);
       ctx.bezierCurveTo(
-        gx + wobble,
-        height * 0.33,
-        gx - wobble,
-        height * 0.67,
-        gx + wobble * 0.5,
-        height
+        S * 0.33,
+        gy + wobble,
+        S * 0.67,
+        gy - wobble,
+        S,
+        gy + wobble * 0.5
       );
       ctx.stroke();
     }
 
-    // Occasional subtle natural wood knot
-    if ((i + seedOffset) % 3 === 1) {
-      const kx = px + plankW * 0.52;
-      const ky = height * (0.24 + ((i * 29) % 54) / 100);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(128, 72, 22, 0.18)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 6.5, 20, 0.05, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Crisp plank seam line
-    ctx.fillStyle = 'rgba(104, 58, 18, 0.32)';
-    ctx.fillRect(px, 0, 2, height);
-    ctx.fillStyle = 'rgba(255, 226, 178, 0.12)';
-    ctx.fillRect(px + 2, 0, 1.5, height);
+    // Plank seam
+    ctx.fillStyle = 'rgba(34, 11, 2, 0.42)';
+    ctx.fillRect(0, py, S, 2.5);
+    ctx.fillStyle = 'rgba(230, 148, 84, 0.10)';
+    ctx.fillRect(0, py + 2.5, S, 1.5);
   }
+
+  // Soft warm tavern center glow & darker perimeter vignette
+  const vignette = ctx.createRadialGradient(cx, cy - 60, S * 0.08, cx, cy, S * 0.52);
+  vignette.addColorStop(0, 'rgba(220, 128, 52, 0.16)');
+  vignette.addColorStop(0.65, 'rgba(60, 22, 5, 0.05)');
+  vignette.addColorStop(1, 'rgba(28, 10, 2, 0.48)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, S, S);
+
+  // Carved concentric bevel groove near rim matching reference round table
+  ctx.strokeStyle = 'rgba(26, 9, 2, 0.78)';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.435, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(216, 134, 68, 0.24)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, S * 0.431, 0, Math.PI * 2);
+  ctx.stroke();
+
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
-function createHoneyWoodBoardTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 2048;
-  const h = 1360;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  drawVerticalWoodPlanks(ctx, w, h, 20, 0);
-
-  // Subtle dark outer perimeter frame matching reference screenshot side bevels (no bright center light)
-  const leftShadow = ctx.createLinearGradient(0, 0, 90, 0);
-  leftShadow.addColorStop(0, 'rgba(92, 46, 12, 0.44)');
-  leftShadow.addColorStop(1, 'rgba(92, 46, 12, 0)');
-  ctx.fillStyle = leftShadow;
-  ctx.fillRect(0, 0, 90, h);
-
-  const rightShadow = ctx.createLinearGradient(w - 90, 0, w, 0);
-  rightShadow.addColorStop(0, 'rgba(92, 46, 12, 0)');
-  rightShadow.addColorStop(1, 'rgba(92, 46, 12, 0.44)');
-  ctx.fillStyle = rightShadow;
-  ctx.fillRect(w - 90, 0, 90, h);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
-}
-
-function createMatatuPlaqueTexture(
-  maxAnisotropy: number,
-  variant: CardDeckVariant
-): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  // Exact same honey-wood tones & vertical plank width as the main board
-  drawVerticalWoodPlanks(ctx, w, h, 7, 0);
-
-  // Clean subtle carved border matching the raised wooden plaque without shifting board color
-  ctx.strokeStyle = variant === 'blitz' ? 'rgba(218, 158, 42, 0.72)' : 'rgba(116, 66, 20, 0.45)';
-  ctx.lineWidth = variant === 'blitz' ? 7 : 5;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
-
-  // Subtle carved / debossed "MATATU" lettering in the center
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 128px "Trebuchet MS", Georgia, sans-serif';
-
-  ctx.fillStyle = 'rgba(255, 224, 178, 0.35)';
-  ctx.fillText('MATATU', w / 2, h / 2 + 3);
-
-  ctx.fillStyle = 'rgba(126, 72, 24, 0.65)';
-  ctx.fillText('MATATU', w / 2, h / 2);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
-}
-
-function createFourSuitsPadTexture(maxAnisotropy: number, activeSuit: Suit): THREE.CanvasTexture {
-  const S = 768;
+function createTavernFloorTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const S = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = S;
   canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm frosted parchment panel matching the left suit pad in the reference image
-  const bg = ctx.createLinearGradient(0, 0, S, S);
-  bg.addColorStop(0, '#EFE0CA');
-  bg.addColorStop(0.55, '#E8D5BA');
-  bg.addColorStop(1, '#DEC7A6');
-  ctx.fillStyle = bg;
+  ctx.fillStyle = '#1E0E06';
   ctx.fillRect(0, 0, S, S);
 
-  ctx.strokeStyle = 'rgba(176, 140, 96, 0.5)';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(12, 12, S - 24, S - 24);
+  const plankW = S / 10;
+  for (let i = 0; i < 10; i += 1) {
+    const px = i * plankW;
+    ctx.fillStyle = i % 2 === 0 ? '#271308' : '#210F06';
+    ctx.fillRect(px, 0, plankW - 2, S);
+    ctx.fillStyle = 'rgba(10, 4, 1, 0.55)';
+    ctx.fillRect(px + plankW - 2, 0, 2, S);
 
-  const slots: Array<{ suit: Suit; x: number; y: number; isRed: boolean }> = [
-    { suit: 'hearts', x: S * 0.28, y: S * 0.28, isRed: true },
-    { suit: 'clubs', x: S * 0.72, y: S * 0.28, isRed: false },
-    { suit: 'spades', x: S * 0.28, y: S * 0.72, isRed: false },
-    { suit: 'diamonds', x: S * 0.72, y: S * 0.72, isRed: true },
-  ];
-
-  slots.forEach(({ suit, x, y, isRed }) => {
-    const isActive = suit === activeSuit;
-
-    if (isActive) {
-      const glow = ctx.createRadialGradient(x, y, 22, x, y, 165);
-      glow.addColorStop(0, isRed ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.34)');
-      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = glow;
+    ctx.strokeStyle = 'rgba(140, 72, 24, 0.10)';
+    ctx.lineWidth = 1.5;
+    for (let g = 0; g < 6; g += 1) {
+      const gx = px + 10 + ((g * 19) % (plankW - 20));
       ctx.beginPath();
-      ctx.arc(x, y, 165, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = isRed ? 'rgba(220, 38, 38, 0.55)' : 'rgba(180, 120, 20, 0.65)';
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.arc(x, y, 134, 0, Math.PI * 2);
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx + ((g % 2) * 8 - 4), S);
       ctx.stroke();
     }
+  }
 
-    const grad = ctx.createLinearGradient(x, y - 100, x, y + 100);
-    if (isRed) {
-      grad.addColorStop(0, '#FA2828');
-      grad.addColorStop(0.55, '#DC1212');
-      grad.addColorStop(1, '#9E0808');
-    } else {
-      grad.addColorStop(0, '#242424');
-      grad.addColorStop(0.6, '#0C0C0C');
-      grad.addColorStop(1, '#020202');
-    }
+  // Cozy dark vignette around room edges
+  const grad = ctx.createRadialGradient(S / 2, S / 2, S * 0.15, S / 2, S / 2, S * 0.6);
+  grad.addColorStop(0, 'rgba(180, 92, 28, 0.14)');
+  grad.addColorStop(1, 'rgba(8, 3, 1, 0.78)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
 
-    drawSuitVector(ctx, suit, x, y, isActive ? 132 : 118, {
-      fill: grad,
-    });
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
 function createClassicCardFaceTexture(
@@ -319,74 +247,69 @@ function createClassicCardFaceTexture(
   const ctx = canvas.getContext('2d')!;
 
   const isRed = card.suit === 'hearts' || card.suit === 'diamonds';
-  const inkColor = isRed ? '#DC1414' : '#111111';
+  const inkColor = isRed ? '#D61C1C' : '#111317';
 
-  // Crisp pure white stock matching Q♦ and 4♥ in screenshot
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = '#FBFBF9';
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 44);
+  ctx.roundRect(0, 0, w, h, 46);
   ctx.fill();
 
-  // Outer card frame border
-  ctx.lineWidth = playableHighlight ? 22 : 10;
-  ctx.strokeStyle = playableHighlight ? '#16A34A' : '#2D2D2D';
+  ctx.lineWidth = playableHighlight ? 24 : 10;
+  ctx.strokeStyle = playableHighlight ? '#16A34A' : '#CFCAC2';
   ctx.beginPath();
-  ctx.roundRect(10, 10, w - 20, h - 20, 38);
+  ctx.roundRect(10, 10, w - 20, h - 20, 40);
   ctx.stroke();
 
-  // Top-Left Corner Rank + Mini Suit
+  // Top-left corner rank + pip
   ctx.fillStyle = inkColor;
-  ctx.font = 'bold 132px "Trebuchet MS", Arial, sans-serif';
+  ctx.font = 'bold 138px "Trebuchet MS", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.save();
-  ctx.translate(90, 38);
+  ctx.translate(96, 40);
   if (card.rank === '10') ctx.scale(0.76, 1);
   ctx.fillText(card.rank, 0, 0);
   ctx.restore();
-  drawSuitVector(ctx, card.suit, 90, 208, 42, { fill: inkColor });
+  drawSuitVector(ctx, card.suit, 96, 214, 44, { fill: inkColor });
 
-  // Bottom-Right Inverted Corner Rank + Mini Suit
+  // Bottom-right inverted corner
   ctx.save();
-  ctx.translate(w - 90, h - 38);
+  ctx.translate(w - 96, h - 40);
   ctx.rotate(Math.PI);
   ctx.fillStyle = inkColor;
-  ctx.font = 'bold 132px "Trebuchet MS", Arial, sans-serif';
+  ctx.font = 'bold 138px "Trebuchet MS", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.save();
   if (card.rank === '10') ctx.scale(0.76, 1);
   ctx.fillText(card.rank, 0, 0);
   ctx.restore();
-  drawSuitVector(ctx, card.suit, 0, 170, 42, { fill: inkColor });
+  drawSuitVector(ctx, card.suit, 0, 174, 44, { fill: inkColor });
   ctx.restore();
 
-  // Single Large Glossy Centered Suit Emblem matching A♥, Q♦, 4♥, 4♦
-  const centerGrad = ctx.createLinearGradient(w / 2, h / 2 - 180, w / 2, h / 2 + 180);
+  // Single large crisp center suit emblem matching the Q♥ / 3♦ / 4♠ cards in reference
+  const centerGrad = ctx.createLinearGradient(w / 2, h / 2 - 175, w / 2, h / 2 + 175);
   if (isRed) {
-    centerGrad.addColorStop(0, '#FA2525');
-    centerGrad.addColorStop(0.55, '#DC1212');
-    centerGrad.addColorStop(1, '#9E0909');
+    centerGrad.addColorStop(0, '#F02424');
+    centerGrad.addColorStop(0.55, '#D11414');
+    centerGrad.addColorStop(1, '#9E0B0B');
   } else {
-    centerGrad.addColorStop(0, '#262626');
-    centerGrad.addColorStop(0.6, '#0D0D0D');
-    centerGrad.addColorStop(1, '#020202');
+    centerGrad.addColorStop(0, '#22262E');
+    centerGrad.addColorStop(0.6, '#101216');
+    centerGrad.addColorStop(1, '#040507');
   }
 
-  drawSuitVector(ctx, card.suit, w / 2, h / 2, 168, {
+  drawSuitVector(ctx, card.suit, w / 2, h / 2, 178, {
     fill: centerGrad,
   });
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
-function createClassicCardBackTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createRoyalMandalaBackTexture(
+  maxAnisotropy: number,
+  deckCountLabel?: number
+): THREE.CanvasTexture {
   const w = 768;
   const h = 1080;
   const canvas = document.createElement('canvas');
@@ -394,117 +317,107 @@ function createClassicCardBackTexture(maxAnisotropy: number): THREE.CanvasTextur
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Clean White Outer Frame Border matching the 5 top cards & right draw deck
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fillRect(0, 0, w, h);
+  // White crisp outer border frame
+  ctx.fillStyle = '#F7F4EE';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 42);
+  ctx.fill();
 
-  // Thin outer card edge
-  ctx.strokeStyle = '#94A3B8';
+  ctx.strokeStyle = '#B8B0A2';
   ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
+  ctx.beginPath();
+  ctx.roundRect(4, 4, w - 8, h - 8, 40);
+  ctx.stroke();
 
-  // Slate-blue/grey inner ornamental field
-  const pad = 42;
+  // Deep royal navy field inside border
+  const pad = 34;
   const iw = w - pad * 2;
   const ih = h - pad * 2;
-  const backGrad = ctx.createLinearGradient(pad, pad, w - pad, h - pad);
-  backGrad.addColorStop(0, '#8896A6');
-  backGrad.addColorStop(0.5, '#677688');
-  backGrad.addColorStop(1, '#4C5A6B');
-  ctx.fillStyle = backGrad;
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, iw, ih, 24);
-  ctx.fill();
-
-  // Ornate Bicycle filigree diamond & petal lattice
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(pad + 14, pad + 14, iw - 28, ih - 28, 18);
+  ctx.roundRect(pad, pad, iw, ih, 24);
   ctx.clip();
 
-  ctx.strokeStyle = 'rgba(241, 245, 249, 0.35)';
-  ctx.lineWidth = 2.5;
-  const step = 44;
-  for (let y = pad; y < h - pad; y += step) {
-    for (let x = pad; x < w - pad; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x + step / 2, y + 4);
-      ctx.quadraticCurveTo(x + step - 4, y + step / 2, x + step / 2, y + step - 4);
-      ctx.quadraticCurveTo(x + 4, y + step / 2, x + step / 2, y + 4);
-      ctx.stroke();
+  const navyBg = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, 620);
+  navyBg.addColorStop(0, '#1B3A70');
+  navyBg.addColorStop(0.55, '#122854');
+  navyBg.addColorStop(1, '#0B1938');
+  ctx.fillStyle = navyBg;
+  ctx.fillRect(pad, pad, iw, ih);
 
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.25)';
+  // Concentric ornate gold, crimson & ivory sunburst petals matching reference deck
+  const cx = w / 2;
+  const cy = h / 2;
+  const petalRings = [
+    { r: 440, count: 16, fill: '#B83024', stroke: '#E5B454', width: 5 },
+    { r: 350, count: 16, fill: '#1B407D', stroke: '#F0C566', width: 4.5 },
+    { r: 265, count: 12, fill: '#C88D2A', stroke: '#102247', width: 4 },
+    { r: 190, count: 12, fill: '#A8261D', stroke: '#F6D379', width: 4 },
+    { r: 125, count: 10, fill: '#152F60', stroke: '#F6D379', width: 4 },
+  ];
+
+  petalRings.forEach((ring, rIdx) => {
+    for (let i = 0; i < ring.count; i += 1) {
+      const ang = (i * Math.PI * 2) / ring.count + (rIdx % 2 === 0 ? 0 : Math.PI / ring.count);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
       ctx.beginPath();
-      ctx.arc(x + step / 2, y + step / 2, 4, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(ring.r * 0.24, ring.r * 0.48, 0, ring.r);
+      ctx.quadraticCurveTo(-ring.r * 0.24, ring.r * 0.48, 0, 0);
+      ctx.closePath();
+      ctx.fillStyle = ring.fill;
       ctx.fill();
+      ctx.strokeStyle = ring.stroke;
+      ctx.lineWidth = ring.width;
+      ctx.stroke();
+      ctx.restore();
     }
-  }
-  ctx.restore();
+  });
 
-  // Double white inner filigree border
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-  ctx.lineWidth = 8;
+  // Outer gold inner border filigree
+  ctx.strokeStyle = '#EAB958';
+  ctx.lineWidth = 7;
   ctx.beginPath();
-  ctx.roundRect(pad + 16, pad + 16, iw - 32, ih - 32, 16);
+  ctx.roundRect(pad + 12, pad + 12, iw - 24, ih - 24, 18);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.roundRect(pad + 34, pad + 34, iw - 68, ih - 68, 12);
-  ctx.stroke();
-
-  // Twin Top & Bottom Scroll Medallions + Center Bicycle Rosette
-  for (const cy of [h * 0.29, h * 0.71]) {
-    ctx.fillStyle = '#5B6A7C';
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(w / 2, cy, 94, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(241, 245, 249, 0.68)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(w / 2, cy, 62, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = '#475569';
-  ctx.strokeStyle = '#F8FAFC';
+  // Center golden medallion with dark spade/crest
+  ctx.fillStyle = '#0F1A32';
+  ctx.strokeStyle = '#F6D379';
   ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.arc(w / 2, h / 2, 118, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 82, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([12, 8]);
-  ctx.beginPath();
-  ctx.arc(w / 2, h / 2, 78, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  drawSuitVector(ctx, 'spades', cx, cy, 42, { fill: '#EAB958' });
+  ctx.restore();
 
-  // Fine inner spoke star
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.75)';
-  ctx.lineWidth = 3.5;
-  for (let a = 0; a < 8; a += 1) {
-    const ang = (a * Math.PI) / 4;
+  // Optional deck count badge near bottom center matching "24" pill on reference deck
+  if (typeof deckCountLabel === 'number') {
+    const bw = 240;
+    const bh = 128;
+    const bx = w / 2 - bw / 2;
+    const by = h - 220;
+    ctx.fillStyle = 'rgba(20, 18, 22, 0.92)';
     ctx.beginPath();
-    ctx.moveTo(w / 2 + Math.cos(ang) * 18, h / 2 + Math.sin(ang) * 18);
-    ctx.lineTo(w / 2 + Math.cos(ang) * 66, h / 2 + Math.sin(ang) * 66);
+    ctx.roundRect(bx, by, bw, bh, 26);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 5;
     ctx.stroke();
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = 'bold 78px "Trebuchet MS", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(deckCountLabel), w / 2, by + bh / 2 + 2);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
 function drawFivePointStar(
@@ -535,17 +448,10 @@ function createUsaFlagCardBackTexture(maxAnisotropy: number): THREE.CanvasTextur
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Clean silver-white outer card stock edge
   ctx.fillStyle = '#F8FAFC';
   ctx.beginPath();
   ctx.roundRect(0, 0, w, h, 40);
   ctx.fill();
-
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.roundRect(4, 4, w - 8, h - 8, 38);
-  ctx.stroke();
 
   const pad = 22;
   const fw = w - pad * 2;
@@ -556,20 +462,17 @@ function createUsaFlagCardBackTexture(maxAnisotropy: number): THREE.CanvasTextur
   ctx.roundRect(pad, pad, fw, fh, 26);
   ctx.clip();
 
-  // 13 alternating Red (#B22234) and White (#FFFFFF) horizontal stripes
   const stripeH = fh / 13;
   for (let s = 0; s < 13; s += 1) {
     ctx.fillStyle = s % 2 === 0 ? '#B22234' : '#FFFFFF';
     ctx.fillRect(pad, pad + s * stripeH, fw, stripeH + 1);
   }
 
-  // Deep Navy Blue Union Canton (#0A3161) top-left spanning 7 stripes tall
   const cantonW = fw * 0.48;
   const cantonH = stripeH * 7;
   ctx.fillStyle = '#0A3161';
   ctx.fillRect(pad, pad, cantonW, cantonH);
 
-  // Crisp White 5-Pointed Stars Grid inside Canton
   ctx.fillStyle = '#FFFFFF';
   const rows = 9;
   for (let r = 0; r < rows; r += 1) {
@@ -578,216 +481,113 @@ function createUsaFlagCardBackTexture(maxAnisotropy: number): THREE.CanvasTextur
     const cy = pad + ((r + 0.85) * cantonH) / (rows + 0.7);
     for (let c = 0; c < cols; c += 1) {
       const cx =
-        pad +
-        ((isEven ? c + 0.75 : c + 1.25) * cantonW) / (isEven ? 6.5 : 6.5);
+        pad + ((isEven ? c + 0.75 : c + 1.25) * cantonW) / 6.5;
       drawFivePointStar(ctx, cx, cy, 17, 7);
     }
   }
-
-  // Subtle top bevel sheen inside flag edge
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(pad + 3, pad + 3, fw - 6, fh - 6);
   ctx.restore();
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
-function createUgandaFlagCardBackTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 768;
-  const h = 1080;
+function createMatchSuitMedallionTexture(
+  maxAnisotropy: number,
+  activeSuit: Suit
+): THREE.CanvasTexture {
+  const S = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = S;
+  canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#F8FAFC';
+  const cx = S / 2;
+  const cy = S / 2;
+
+  // Dark circular obsidian coin disc matching "Match" icon in reference image
+  const bg = ctx.createRadialGradient(cx, cy - 30, 20, cx, cy, S * 0.48);
+  bg.addColorStop(0, '#23222A');
+  bg.addColorStop(0.85, '#131218');
+  bg.addColorStop(1, '#09090C');
+  ctx.fillStyle = bg;
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 40);
+  ctx.arc(cx, cy, S * 0.47, 0, Math.PI * 2);
   ctx.fill();
 
-  const pad = 16;
-  const fw = w - pad * 2;
-  const fh = h - pad * 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 10;
+  ctx.stroke();
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, fw, fh, 26);
-  ctx.clip();
+  const isRed = activeSuit === 'hearts' || activeSuit === 'diamonds';
+  const pipGrad = ctx.createLinearGradient(cx, cy - 110, cx, cy + 110);
+  if (isRed) {
+    pipGrad.addColorStop(0, '#F43F5E');
+    pipGrad.addColorStop(0.55, '#E11D48');
+    pipGrad.addColorStop(1, '#9F1239');
+  } else {
+    pipGrad.addColorStop(0, '#F8FAFC');
+    pipGrad.addColorStop(0.65, '#CBD5E1');
+    pipGrad.addColorStop(1, '#94A3B8');
+  }
 
-  const bandColors = ['#0D0D0D', '#FCDC04', '#D90000', '#0D0D0D', '#FCDC04', '#D90000'];
-  const bandH = fh / 6;
-  bandColors.forEach((col, idx) => {
-    ctx.fillStyle = col;
-    ctx.fillRect(pad, pad + idx * bandH, fw, bandH + 1);
+  drawSuitVector(ctx, activeSuit, cx, cy, 140, {
+    fill: pipGrad,
   });
 
-  // White Center Medallion with Crested Crane Emblem
-  const cx = w / 2;
-  const cy = h / 2;
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 134, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  // Simplified crisp Crested Crane silhouette
-  ctx.fillStyle = '#111111';
-  ctx.beginPath();
-  ctx.ellipse(cx + 8, cy + 12, 42, 26, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#111111';
-  ctx.lineWidth = 14;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(cx - 24, cy + 8);
-  ctx.quadraticCurveTo(cx - 46, cy - 34, cx - 18, cy - 68);
-  ctx.stroke();
-
-  // Head & Red Wattles / Crown Crest
-  ctx.fillStyle = '#111111';
-  ctx.beginPath();
-  ctx.arc(cx - 16, cy - 70, 14, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#D90000';
-  ctx.beginPath();
-  ctx.arc(cx - 14, cy - 58, 9, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#FACC15';
-  ctx.lineWidth = 5;
-  for (let a = -0.7; a <= 0.3; a += 0.25) {
-    ctx.beginPath();
-    ctx.moveTo(cx - 18, cy - 78);
-    ctx.lineTo(cx - 18 + Math.sin(a) * 28, cy - 78 - Math.cos(a) * 26);
-    ctx.stroke();
-  }
-
-  // Wing & Legs
-  ctx.fillStyle = '#E5E7EB';
-  ctx.beginPath();
-  ctx.ellipse(cx + 12, cy + 10, 26, 14, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#D90000';
-  ctx.beginPath();
-  ctx.moveTo(cx + 38, cy + 2);
-  ctx.lineTo(cx + 68, cy + 26);
-  ctx.lineTo(cx + 34, cy + 24);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = '#111111';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(cx - 2, cy + 32);
-  ctx.lineTo(cx - 8, cy + 84);
-  ctx.moveTo(cx + 16, cy + 32);
-  ctx.lineTo(cx + 20, cy + 84);
-  ctx.stroke();
-
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
-function createBlitzPlaqueTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 1400;
-  const h = 620;
+function createMatchLabelPillTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 192;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#090505';
-  ctx.fillRect(0, 0, w, h);
-
-  // Fiery Crimson-Red & Gold Radial Sweep across left half matching Blitz center panel
-  const redFlare = ctx.createRadialGradient(w * 0.24, h * 0.52, 20, w * 0.30, h * 0.52, w * 0.44);
-  redFlare.addColorStop(0, '#FCA5A5');
-  redFlare.addColorStop(0.18, '#EF4444');
-  redFlare.addColorStop(0.55, '#7F1D1D');
-  redFlare.addColorStop(1, 'rgba(12, 4, 4, 0)');
-  ctx.fillStyle = redFlare;
-  ctx.fillRect(0, 0, w, h);
-
-  // Sweeping Golden-Yellow Ugandan Flare Band along Left Curve
-  const goldWave = ctx.createLinearGradient(0, 0, w * 0.25, h);
-  goldWave.addColorStop(0, '#FEF08A');
-  goldWave.addColorStop(0.5, '#FACC15');
-  goldWave.addColorStop(1, '#B91C1C');
-  ctx.fillStyle = goldWave;
+  ctx.fillStyle = 'rgba(18, 17, 22, 0.94)';
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(w * 0.14, 0);
-  ctx.quadraticCurveTo(w * 0.24, h * 0.5, w * 0.18, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
+  ctx.roundRect(10, 14, w - 20, h - 28, 46);
   ctx.fill();
 
-  // Curved Jet-Black Glossy Left Crescent
-  ctx.fillStyle = '#040404';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(w * 0.04, 0);
-  ctx.quadraticCurveTo(w * 0.19, h * 0.52, w * 0.16, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
-  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
 
-  // Subtle diagonal white glass glint on top-left corner curve matching screenshot
-  const glint = ctx.createLinearGradient(0, 0, w * 0.15, h * 0.35);
-  glint.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
-  glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glint;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(w * 0.14, 0);
-  ctx.lineTo(w * 0.08, h * 0.36);
-  ctx.lineTo(0, h * 0.24);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = '#E5E7EB';
+  ctx.font = 'bold 88px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Match', w / 2, h / 2 + 2);
 
-  // Subtle Dark Space Stardust Specks on Right Field
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  for (let i = 0; i < 90; i += 1) {
-    const sx = w * 0.35 + ((i * 173) % (w * 0.62));
-    const sy = (i * 97) % h;
-    const r = (i % 3) * 0.6 + 0.7;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fill();
+  return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
+}
+
+type OpponentSlot = 'left' | 'top' | 'right';
+
+function mapOpponentsToSlots(
+  opponents: SanitizedSeatState[]
+): Array<{ seat: SanitizedSeatState; slot: OpponentSlot }> {
+  if (opponents.length === 0) return [];
+  if (opponents.length === 1) {
+    return [{ seat: opponents[0], slot: 'top' }];
   }
+  if (opponents.length === 2) {
+    return [
+      { seat: opponents[0], slot: 'left' },
+      { seat: opponents[1], slot: 'right' },
+    ];
+  }
+  return [
+    { seat: opponents[0], slot: 'left' },
+    { seat: opponents[1], slot: 'top' },
+    { seat: opponents[2], slot: 'right' },
+  ];
+}
 
-  // Crisp White/Silver Rounded Border Frame
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, w - 10, h - 10);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = maxAnisotropy || 1;
-  return tex;
+function getSeatInitials(name: string): string {
+  const parts = (name || 'P').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
 }
 
 export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
@@ -817,8 +617,8 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(0, 7.9, 1.98),
-    target: new THREE.Vector3(0, 0.02, 0.12),
+    pos: new THREE.Vector3(0, 8.6, 5.2),
+    target: new THREE.Vector3(0, 0.04, 0.18),
   });
 
   const latestPropsRef = useRef({
@@ -843,30 +643,31 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
     let rig: ReturnType<typeof createStudioRig>;
     try {
       rig = createStudioRig(el, {
-        backgroundHex: 0x9b5f25,
-        fogHex: 0x9b5f25,
-        fogDensity: 0,
-        fov: 45,
-        minAspect: 1.42,
-        shadowBounds: 9,
-        initialCamera: [0, 7.9, 1.98],
-        initialTarget: [0, 0.02, 0.12],
-        minDistance: 4.5,
-        maxDistance: 18,
+        backgroundHex: 0x1b0d05,
+        fogHex: 0x1b0d05,
+        fogDensity: 0.014,
+        fov: 44,
+        minAspect: 1.4,
+        shadowBounds: 10,
+        initialCamera: [0, 8.6, 5.2],
+        initialTarget: [0, 0.04, 0.18],
+        minDistance: 5.5,
+        maxDistance: 17,
         roomTheme: 'matatu',
         antiGlareBoard: true,
-        toneMappingExposure: 0.78,
-        hemiIntensity: 0.56,
-        keyIntensity: 0.24,
-        rimIntensity: 0,
-        environmentIntensity: 0.08,
+        toneMappingExposure: 0.88,
+        hemiIntensity: 0.62,
+        keyIntensity: 0.34,
+        rimIntensity: 0.14,
+        environmentIntensity: 0.1,
       });
     } catch {
       setWebglError(true);
       return;
     }
 
-    const { scene, camera, renderer, controls, isSoftwareGl, trackGeometry, trackMaterial, trackTexture } = rig;
+    const { scene, camera, renderer, controls, isSoftwareGl, trackGeometry, trackMaterial, trackTexture } =
+      rig;
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     const onContextLost = (e: Event) => {
@@ -875,249 +676,192 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
-    // 1. Main Honey-Wood Vertical Plank Tabletop Slab (Matte Zero-Glare, Uniform Wood Color)
-    const woodBoardTex = trackTexture(createHoneyWoodBoardTexture(maxAniso));
-    const woodBoardMat = trackMaterial(
-      new THREE.MeshStandardMaterial({
-        map: woodBoardTex,
-        roughness: 0.96,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-      })
-    );
-    const woodEdgeMat = trackMaterial(
-      new THREE.MeshStandardMaterial({
-        color: 0xb8742e,
-        roughness: 0.94,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-      })
-    );
-
-    const outerFloor = new THREE.Mesh(
-      trackGeometry(new THREE.PlaneGeometry(40, 40)),
+    // 1. Cozy Dark Tavern Floor & Subtle Background Tavern Stools
+    const tavernFloorTex = trackTexture(createTavernFloorTexture(maxAniso));
+    const tavernFloor = new THREE.Mesh(
+      trackGeometry(new THREE.PlaneGeometry(46, 46)),
       trackMaterial(
         new THREE.MeshStandardMaterial({
-          color: 0x9b5f25,
-          roughness: 0.96,
+          map: tavernFloorTex,
+          roughness: 0.94,
           metalness: 0.0,
-          envMapIntensity: 0.0,
+          envMapIntensity: 0.02,
         })
       )
     );
-    outerFloor.rotation.x = -Math.PI / 2;
-    outerFloor.position.y = -0.44;
-    outerFloor.receiveShadow = true;
-    scene.add(outerFloor);
+    tavernFloor.rotation.x = -Math.PI / 2;
+    tavernFloor.position.y = -0.82;
+    tavernFloor.receiveShadow = true;
+    scene.add(tavernFloor);
 
-    const boardSlab = new THREE.Mesh(
-      trackGeometry(new RoundedBoxGeometry(15.8, 0.42, 9.8, 4, 0.08)),
-      woodBoardMat
-    );
-    boardSlab.position.set(0, -0.21, 0);
-    boardSlab.receiveShadow = true;
-    boardSlab.castShadow = true;
-    scene.add(boardSlab);
-
-    const isBlitzMode = variant === 'blitz';
-
-    // 2. Raised Center Plaque (Blitz Dark Glossy Crimson-Gold-Black vs Royale Honey-Wood "MATATU")
-    const plaqueW = isBlitzMode ? 7.15 : 4.65;
-    const plaqueD = isBlitzMode ? 2.75 : 2.28;
-    const plaqueTex = trackTexture(
-      isBlitzMode ? createBlitzPlaqueTexture(maxAniso) : createMatatuPlaqueTexture(maxAniso, variant)
-    );
-    const plaqueTopMat = trackMaterial(
+    // Ambient tavern corner table / stools silhouettes
+    const stoolTopGeo = trackGeometry(new THREE.CylinderGeometry(0.9, 0.85, 0.16, 28));
+    const stoolWoodMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        map: plaqueTex,
-        roughness: isBlitzMode ? 0.88 : 0.96,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
+        color: 0x3b1a09,
+        roughness: 0.88,
+        metalness: 0.04,
       })
     );
-    const plaqueRimMat = isBlitzMode
-      ? trackMaterial(
-          new THREE.MeshStandardMaterial({
-            color: 0xdbe2ea,
-            roughness: 0.72,
-            metalness: 0.0,
-            envMapIntensity: 0.0,
-          })
-        )
-      : woodEdgeMat;
+    const stoolPositions: Array<[number, number]> = [
+      [-6.8, -4.6],
+      [6.8, -4.6],
+      [-7.2, 4.2],
+      [7.2, 4.2],
+    ];
+    stoolPositions.forEach(([sx, sz]) => {
+      const stool = new THREE.Mesh(stoolTopGeo, stoolWoodMat);
+      stool.position.set(sx, -0.52, sz);
+      stool.receiveShadow = true;
+      scene.add(stool);
+    });
 
-    const plaqueBase = new THREE.Mesh(
-      trackGeometry(new RoundedBoxGeometry(plaqueW, 0.1, plaqueD, 3, 0.16)),
-      plaqueRimMat
-    );
-    plaqueBase.position.set(isBlitzMode ? -0.35 : 0, 0.042, -0.05);
-    plaqueBase.castShadow = true;
-    plaqueBase.receiveShadow = true;
-    scene.add(plaqueBase);
-
-    const plaqueFace = new THREE.Mesh(
-      trackGeometry(new THREE.PlaneGeometry(plaqueW - 0.12, plaqueD - 0.12)),
-      plaqueTopMat
-    );
-    plaqueFace.rotation.x = -Math.PI / 2;
-    plaqueFace.position.set(isBlitzMode ? -0.35 : 0, 0.095, -0.05);
-    plaqueFace.receiveShadow = true;
-    scene.add(plaqueFace);
-
-    // 3. Left Turn-Direction Triangles on Central Plaque (Top Gold ▲, Bottom Red ▼)
-    const upTriShape = new THREE.Shape();
-    upTriShape.moveTo(0, 0.17);
-    upTriShape.lineTo(-0.22, -0.14);
-    upTriShape.lineTo(0.22, -0.14);
-    upTriShape.closePath();
-
-    const triGeo = trackGeometry(
-      new THREE.ExtrudeGeometry(upTriShape, {
-        depth: 0.03,
-        bevelEnabled: true,
-        bevelThickness: 0.01,
-        bevelSize: 0.01,
-        bevelSegments: 2,
-      })
-    );
-    triGeo.rotateX(-Math.PI / 2);
-
-    const upTriMat = trackMaterial(
+    // 2. Round Dark-Walnut Wooden Tabletop + Carved Outer Rim
+    const roundTableTex = trackTexture(createRoundWalnutTableTexture(maxAniso));
+    const walnutSideMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        roughness: 0.85,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-        emissive: 0x000000,
-        emissiveIntensity: 0,
+        color: 0x4b1d07,
+        roughness: 0.82,
+        metalness: 0.04,
+        envMapIntensity: 0.05,
       })
     );
-    const downTriMat = trackMaterial(
+    const walnutTopMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xd91c1c,
-        roughness: 0.85,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-        emissive: 0x000000,
-        emissiveIntensity: 0,
+        map: roundTableTex,
+        roughness: 0.82,
+        metalness: 0.02,
+        envMapIntensity: 0.06,
       })
     );
 
-    const triX = isBlitzMode ? -3.48 : -1.92;
-    const triZTop = isBlitzMode ? -1.04 : -0.74;
-    const triZBot = isBlitzMode ? 0.94 : 0.64;
-
-    const upTriangle = new THREE.Mesh(triGeo, upTriMat);
-    upTriangle.position.set(triX, 0.098, triZTop);
-    upTriangle.castShadow = true;
-    scene.add(upTriangle);
-
-    const downTriangle = new THREE.Mesh(triGeo, downTriMat);
-    downTriangle.rotation.y = Math.PI;
-    downTriangle.position.set(triX, 0.098, triZBot);
-    downTriangle.castShadow = true;
-    scene.add(downTriangle);
-
-    // 4. Left Frosted Parchment 4-Suit Card Panel (Royale mode)
-    let currentSuitPadSuit: Suit = latestPropsRef.current.gameState.activeSuit || 'hearts';
-    let suitPadTex = trackTexture(createFourSuitsPadTexture(maxAniso, currentSuitPadSuit));
-    const suitPadMat = trackMaterial(
-      new THREE.MeshStandardMaterial({
-        map: suitPadTex,
-        roughness: 0.94,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-      })
+    const tableCylinder = new THREE.Mesh(
+      trackGeometry(new THREE.CylinderGeometry(5.15, 5.05, 0.36, 72)),
+      [walnutSideMat, walnutTopMat, walnutSideMat]
     );
-    if (!isBlitzMode) {
-      const suitPadSideMat = trackMaterial(
+    tableCylinder.position.set(0, -0.18, 0);
+    tableCylinder.receiveShadow = true;
+    tableCylinder.castShadow = true;
+    scene.add(tableCylinder);
+
+    const outerBevelRim = new THREE.Mesh(
+      trackGeometry(new THREE.TorusGeometry(5.08, 0.21, 18, 72)),
+      trackMaterial(
         new THREE.MeshStandardMaterial({
-          color: 0xd8c3a5,
-          roughness: 0.94,
-          metalness: 0.0,
-          envMapIntensity: 0.0,
+          color: 0x5c260a,
+          roughness: 0.78,
+          metalness: 0.04,
+          envMapIntensity: 0.06,
         })
-      );
-      const suitPadSlab = new THREE.Mesh(
-        trackGeometry(new RoundedBoxGeometry(2.05, 0.04, 2.05, 2, 0.06)),
-        suitPadSideMat
-      );
-      suitPadSlab.position.set(-4.05, 0.018, -0.02);
-      suitPadSlab.castShadow = true;
-      suitPadSlab.receiveShadow = true;
-      scene.add(suitPadSlab);
+      )
+    );
+    outerBevelRim.rotation.x = Math.PI / 2;
+    outerBevelRim.position.set(0, 0.0, 0);
+    outerBevelRim.castShadow = true;
+    outerBevelRim.receiveShadow = true;
+    scene.add(outerBevelRim);
 
-      const suitPadTop = new THREE.Mesh(
-        trackGeometry(new THREE.PlaneGeometry(1.94, 1.94)),
-        suitPadMat
-      );
-      suitPadTop.rotation.x = -Math.PI / 2;
-      suitPadTop.position.set(-4.05, 0.041, -0.02);
-      suitPadTop.receiveShadow = true;
-      scene.add(suitPadTop);
-    }
+    // 3. "Match" Suit Medallion & Pill to the Right of Draw Deck
+    let currentSuitShown: Suit = latestPropsRef.current.gameState.activeSuit || 'hearts';
+    const matchSuitMat = trackMaterial(
+      new THREE.MeshBasicMaterial({
+        map: trackTexture(createMatchSuitMedallionTexture(maxAniso, currentSuitShown)),
+        transparent: true,
+      })
+    );
+    const matchCircleDisc = new THREE.Mesh(
+      trackGeometry(new THREE.CircleGeometry(0.62, 48)),
+      matchSuitMat
+    );
+    matchCircleDisc.rotation.x = -Math.PI / 2;
+    matchCircleDisc.position.set(2.38, 0.018, -0.25);
+    scene.add(matchCircleDisc);
 
-    // 5. Card Stock Materials & Geometry (USA Flag Opponent Cards, Ugandan Flag Blitz Deck / Classic Rider-Back)
-    const cardGeo = trackGeometry(new THREE.BoxGeometry(1.14, 0.022, 1.58));
-    const classicBackTex = trackTexture(createClassicCardBackTexture(maxAniso));
+    const matchLabelMat = trackMaterial(
+      new THREE.MeshBasicMaterial({
+        map: trackTexture(createMatchLabelPillTexture(maxAniso)),
+        transparent: true,
+      })
+    );
+    const matchLabelPlane = new THREE.Mesh(
+      trackGeometry(new THREE.PlaneGeometry(1.12, 0.42)),
+      matchLabelMat
+    );
+    matchLabelPlane.rotation.x = -Math.PI / 2;
+    matchLabelPlane.position.set(2.38, 0.018, 0.62);
+    scene.add(matchLabelPlane);
+
+    // 4. Card Materials & Geometry
+    const isBlitzMode = variant === 'blitz';
+    const cardGeo = trackGeometry(new THREE.BoxGeometry(1.08, 0.022, 1.48));
+    const royalMandalaTex = trackTexture(createRoyalMandalaBackTexture(maxAniso));
     const usaFlagBackTex = trackTexture(createUsaFlagCardBackTexture(maxAniso));
-    const ugandaFlagBackTex = trackTexture(createUgandaFlagCardBackTexture(maxAniso));
 
-    const classicBackMat = trackMaterial(
+    const royalMandalaMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        map: classicBackTex,
-        roughness: 0.92,
+        map: royalMandalaTex,
+        roughness: 0.88,
         metalness: 0.0,
-        envMapIntensity: 0.0,
+        envMapIntensity: 0.02,
       })
     );
     const usaFlagBackMat = trackMaterial(
       new THREE.MeshStandardMaterial({
         map: usaFlagBackTex,
-        roughness: 0.92,
+        roughness: 0.88,
         metalness: 0.0,
-        envMapIntensity: 0.0,
+        envMapIntensity: 0.02,
       })
     );
-    const ugandaFlagBackMat = trackMaterial(
-      new THREE.MeshStandardMaterial({
-        map: ugandaFlagBackTex,
-        roughness: 0.92,
-        metalness: 0.0,
-        envMapIntensity: 0.0,
-      })
-    );
-    const drawBackMat = isBlitzMode ? ugandaFlagBackMat : classicBackMat;
 
     const cardEdgeMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xf4f4f4,
-        roughness: 0.92,
+        color: 0xeae5dc,
+        roughness: 0.9,
         metalness: 0.0,
-        envMapIntensity: 0.0,
       })
     );
-    const cardFaceCache = new Map<string, THREE.MeshStandardMaterial>();
 
+    const deckBadgeBackCache = new Map<number, THREE.MeshStandardMaterial>();
+    const getDeckTopMaterial = (count: number) => {
+      let mat = deckBadgeBackCache.get(count);
+      if (!mat) {
+        const tex = trackTexture(createRoyalMandalaBackTexture(maxAniso, count));
+        mat = trackMaterial(
+          new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.88,
+            metalness: 0.0,
+            envMapIntensity: 0.02,
+          })
+        );
+        deckBadgeBackCache.set(count, mat);
+      }
+      return mat;
+    };
+
+    const cardFaceCache = new Map<string, THREE.MeshStandardMaterial>();
     const getCardFaceMaterial = (card: PlayingCardType, highlight: boolean) => {
-      const key = `classic_${card.rank}_${card.suit}_${highlight ? 'hi' : 'std'}`;
+      const key = `${card.rank}_${card.suit}_${highlight ? 'hi' : 'std'}`;
       let mat = cardFaceCache.get(key);
       if (!mat) {
         const tex = trackTexture(createClassicCardFaceTexture(card, maxAniso, highlight));
         mat = trackMaterial(
           new THREE.MeshStandardMaterial({
             map: tex,
-            roughness: 0.94,
+            roughness: 0.9,
             metalness: 0.0,
-            envMapIntensity: 0.0,
+            envMapIntensity: 0.02,
             emissive: highlight ? new THREE.Color(0x0b3b18) : new THREE.Color(0x000000),
-            emissiveIntensity: highlight ? 0.09 : 0,
+            emissiveIntensity: highlight ? 0.08 : 0,
           })
         );
         cardFaceCache.set(key, mat);
       }
       return mat;
     };
+
+    const oppCardBackMat = isBlitzMode ? usaFlagBackMat : royalMandalaMat;
 
     const dynamicCardsGroup = new THREE.Group();
     scene.add(dynamicCardsGroup);
@@ -1130,191 +874,166 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
       dynamicCardsGroup.clear();
       clickableObjects.length = 0;
 
-      // Update left 4-suit highlight pad when activeSuit changes (Royale)
+      // Update circular Match active suit medallion when activeSuit changes
       const targetSuit: Suit = gs.activeSuit || 'hearts';
-      if (!isBlitzMode && targetSuit !== currentSuitPadSuit) {
-        currentSuitPadSuit = targetSuit;
-        const nextTex = trackTexture(createFourSuitsPadTexture(maxAniso, targetSuit));
-        suitPadMat.map = nextTex;
-        suitPadMat.needsUpdate = true;
-        suitPadTex = nextTex;
+      if (targetSuit !== currentSuitShown) {
+        currentSuitShown = targetSuit;
+        matchSuitMat.map = trackTexture(createMatchSuitMedallionTexture(maxAniso, targetSuit));
+        matchSuitMat.needsUpdate = true;
       }
 
-      // Highlight active turn triangle on central plaque
-      const activePlay = gs.status === 'in_progress';
-      if (activePlay && yourTurn) {
-        downTriMat.emissive.setHex(0xff2222);
-        downTriMat.emissiveIntensity = 0.24;
-        upTriMat.emissive.setHex(0x000000);
-        upTriMat.emissiveIntensity = 0;
-      } else if (activePlay && !yourTurn) {
-        upTriMat.emissive.setHex(0xffd76a);
-        upTriMat.emissiveIntensity = 0.22;
-        downTriMat.emissive.setHex(0x000000);
-        downTriMat.emissiveIntensity = 0;
-      } else {
-        upTriMat.emissive.setHex(0x000000);
-        upTriMat.emissiveIntensity = 0;
-        downTriMat.emissive.setHex(0x000000);
-        downTriMat.emissiveIntensity = 0;
-      }
+      // 1. Center-Left Discard Pile
+      const discardCenterX = -1.2;
+      const discardCenterZ = -0.15;
+      const underCards: Array<{ card: PlayingCardType; dx: number; dz: number; rot: number }> = [
+        { card: { id: 'under_js', rank: 'J', suit: 'spades' }, dx: 0.04, dz: 0.05, rot: 0.14 },
+        { card: { id: 'under_7c', rank: '7', suit: 'clubs' }, dx: -0.05, dz: -0.04, rot: -0.26 },
+      ];
+      const showUnder =
+        gs.status === 'waiting' ? 1 : Math.min(2, Math.max(0, (gs.discardCount || 1) - 1));
 
-      // 1. Top Opponent Cards Row with USA Flag Card Back
-      const opponent = gs.seats.find((s) => s.uid !== uid);
-      const oppCount =
-        gs.status === 'waiting'
-          ? 5
-          : Math.min(8, Math.max(0, opponent?.cardCount || 0));
-      const oppStep = oppCount > 6 ? 0.94 : 1.24;
-      for (let i = 0; i < oppCount; i += 1) {
-        const x = (i - (oppCount - 1) / 2) * oppStep - 0.55;
-        const c = new THREE.Mesh(cardGeo, [
+      for (let i = 0; i < showUnder; i += 1) {
+        const u = underCards[i];
+        const um = new THREE.Mesh(cardGeo, [
           cardEdgeMat,
           cardEdgeMat,
-          usaFlagBackMat,
-          usaFlagBackMat,
+          getCardFaceMaterial(u.card, false),
+          royalMandalaMat,
           cardEdgeMat,
           cardEdgeMat,
         ]);
-        c.position.set(x, 0.015, -2.35);
-        c.castShadow = true;
-        c.receiveShadow = true;
-        dynamicCardsGroup.add(c);
+        um.position.set(discardCenterX + u.dx, 0.015 + i * 0.02, discardCenterZ + u.dz);
+        um.rotation.y = u.rot;
+        um.castShadow = true;
+        um.receiveShadow = true;
+        dynamicCardsGroup.add(um);
       }
 
-      // 2. Draw Pile + Sideways Peeking Cut Card
-      const cutCard: PlayingCardType =
-        gs.pendingCutCard ??
-        (isBlitzMode
-          ? { id: 'cut_9_diamonds', rank: '9', suit: 'diamonds' }
-          : { id: 'cut_4_diamonds', rank: '4', suit: 'diamonds' });
-      const cutFaceMat = getCardFaceMaterial(cutCard, false);
-      const cutBaseY = isBlitzMode ? 0.108 : 0.015;
-      const cutX = isBlitzMode ? 1.56 : 3.48;
-      const deckX = isBlitzMode ? 2.15 : 4.15;
+      const topDiscardCard: PlayingCardType =
+        gs.status === 'waiting'
+          ? { id: 'preview_qh', rank: 'Q', suit: 'hearts' }
+          : gs.topDiscard ?? { id: 'fallback_qh', rank: 'Q', suit: 'hearts' };
 
-      const cutMesh = new THREE.Mesh(cardGeo, [
+      const topMesh = new THREE.Mesh(cardGeo, [
         cardEdgeMat,
         cardEdgeMat,
-        cutFaceMat,
-        drawBackMat,
+        getCardFaceMaterial(topDiscardCard, false),
+        royalMandalaMat,
         cardEdgeMat,
         cardEdgeMat,
       ]);
-      cutMesh.position.set(cutX, cutBaseY, -0.05);
+      topMesh.position.set(discardCenterX, 0.022 + showUnder * 0.02, discardCenterZ);
+      topMesh.rotation.y = -0.12;
+      topMesh.castShadow = true;
+      topMesh.receiveShadow = true;
+      dynamicCardsGroup.add(topMesh);
+
+      // 2. Center-Right Sideways Peeking Cut Card + Ornate Mandala Draw Deck Stack
+      const cutCard: PlayingCardType =
+        gs.pendingCutCard ?? { id: 'cut_kd', rank: 'K', suit: 'diamonds' };
+      const cutMesh = new THREE.Mesh(cardGeo, [
+        cardEdgeMat,
+        cardEdgeMat,
+        getCardFaceMaterial(cutCard, false),
+        royalMandalaMat,
+        cardEdgeMat,
+        cardEdgeMat,
+      ]);
+      cutMesh.position.set(0.32, 0.016, -0.15);
       cutMesh.rotation.y = Math.PI / 2;
       cutMesh.castShadow = true;
       cutMesh.receiveShadow = true;
       dynamicCardsGroup.add(cutMesh);
 
-      const deckCards = Math.max(1, Math.min(9, Math.ceil((gs.deckCount || 40) / 5)));
-      for (let i = 0; i < deckCards; i += 1) {
+      const deckDisplayCount = gs.status === 'waiting' ? 24 : Math.max(0, gs.deckCount || 0);
+      const stackHeight = Math.max(1, Math.min(8, Math.ceil(Math.max(1, deckDisplayCount) / 4)));
+      const topDeckMat = getDeckTopMaterial(deckDisplayCount);
+
+      for (let i = 0; i < stackHeight; i += 1) {
+        const isTop = i === stackHeight - 1;
         const m = new THREE.Mesh(cardGeo, [
           cardEdgeMat,
           cardEdgeMat,
-          drawBackMat,
-          cardEdgeMat,
+          isTop ? topDeckMat : royalMandalaMat,
+          royalMandalaMat,
           cardEdgeMat,
           cardEdgeMat,
         ]);
-        m.position.set(deckX, cutBaseY + 0.025 + i * 0.02, -0.05);
+        m.position.set(0.92, 0.036 + i * 0.022, -0.15);
         m.castShadow = true;
         m.receiveShadow = true;
         m.userData = { action: gs.status === 'waiting' ? 'noop' : 'draw' };
         dynamicCardsGroup.add(m);
-        if (i === deckCards - 1 && gs.status !== 'waiting') {
+        if (isTop && gs.status !== 'waiting') {
           clickableObjects.push(m);
         }
       }
 
-      // 3. Organic Messy Tilted Discard Pile
-      const discardCenterX = isBlitzMode ? -1.45 : 0.04;
-      const underCards: Array<{ card: PlayingCardType; dx: number; dz: number; rot: number }> = [
-        { card: { id: 'under_kh', rank: 'K', suit: 'spades' }, dx: 0.08, dz: 0.14, rot: 0.42 },
-        { card: { id: 'under_2c', rank: '2', suit: 'clubs' }, dx: -0.18, dz: -0.06, rot: -0.25 },
-        { card: { id: 'under_2h', rank: '2', suit: 'hearts' }, dx: -0.12, dz: -0.22, rot: 0.65 },
-        { card: { id: 'under_7s', rank: '7', suit: 'spades' }, dx: 0.14, dz: -0.12, rot: -0.95 },
-      ];
+      // 3. Opponents Placed Around the Round Table (Top, Left, Right for up to 4 Players)
+      const opponents = gs.seats.filter((s) => s.uid !== uid);
+      const slottedOpponents = mapOpponentsToSlots(opponents);
 
-      const showUnderCount =
-        gs.status === 'waiting' ? (isBlitzMode ? 2 : 4) : Math.min(4, Math.max(0, (gs.discardCount || 1) - 1));
+      slottedOpponents.forEach(({ seat, slot }) => {
+        const cardCount =
+          gs.status === 'waiting' ? 5 : Math.min(8, Math.max(0, seat.cardCount || 0));
+        if (cardCount === 0) return;
 
-      for (let i = 0; i < showUnderCount; i += 1) {
-        const u = underCards[i];
-        const underMat = getCardFaceMaterial(u.card, false);
-        const underMesh = new THREE.Mesh(cardGeo, [
-          cardEdgeMat,
-          cardEdgeMat,
-          underMat,
-          drawBackMat,
-          cardEdgeMat,
-          cardEdgeMat,
-        ]);
-        underMesh.position.set(discardCenterX + u.dx, 0.114 + i * 0.023, -0.04 + u.dz);
-        underMesh.rotation.y = u.rot;
-        underMesh.castShadow = true;
-        underMesh.receiveShadow = true;
-        dynamicCardsGroup.add(underMesh);
-      }
+        const step = cardCount > 5 ? 0.34 : 0.42;
+        for (let i = 0; i < cardCount; i += 1) {
+          const offset = (i - (cardCount - 1) / 2) * step;
+          const cardMesh = new THREE.Mesh(cardGeo, [
+            cardEdgeMat,
+            cardEdgeMat,
+            oppCardBackMat,
+            oppCardBackMat,
+            cardEdgeMat,
+            cardEdgeMat,
+          ]);
+          cardMesh.scale.set(0.76, 1, 0.76);
+          cardMesh.castShadow = true;
+          cardMesh.receiveShadow = true;
 
-      const topDiscardCard: PlayingCardType =
-        gs.status === 'waiting'
-          ? isBlitzMode
-            ? { id: 'preview_3h', rank: '3', suit: 'hearts' }
-            : { id: 'preview_ah', rank: 'A', suit: 'hearts' }
-          : gs.topDiscard ?? { id: 'fallback_ah', rank: 'A', suit: 'hearts' };
+          if (slot === 'top') {
+            cardMesh.position.set(0.55 + offset, 0.018 + i * 0.008, -3.55);
+            cardMesh.rotation.y = (i - (cardCount - 1) / 2) * -0.03;
+          } else if (slot === 'left') {
+            cardMesh.position.set(-3.75, 0.018 + i * 0.008, 0.25 + offset);
+            cardMesh.rotation.y = Math.PI / 2 + (i - (cardCount - 1) / 2) * 0.03;
+          } else {
+            cardMesh.position.set(3.75, 0.018 + i * 0.008, 0.25 - offset);
+            cardMesh.rotation.y = -Math.PI / 2 + (i - (cardCount - 1) / 2) * -0.03;
+          }
+          dynamicCardsGroup.add(cardMesh);
+        }
+      });
 
-      const topMat = getCardFaceMaterial(topDiscardCard, false);
-      const topMesh = new THREE.Mesh(cardGeo, [
-        cardEdgeMat,
-        cardEdgeMat,
-        topMat,
-        drawBackMat,
-        cardEdgeMat,
-        cardEdgeMat,
-      ]);
-      topMesh.position.set(discardCenterX, 0.114 + showUnderCount * 0.023 + 0.012, -0.02);
-      topMesh.rotation.y = isBlitzMode ? -0.22 : 0.68;
-      topMesh.castShadow = true;
-      topMesh.receiveShadow = true;
-      dynamicCardsGroup.add(topMesh);
-
-      // 4. Bottom Player Hand Cards (Classic Pure-White Large-Suit Cards)
+      // 4. Bottom Viewer Hand (Classic Cards Fanned Above Bottom Rim)
       const bottomCards: PlayingCardType[] =
         gs.status === 'waiting' && (!gs.yourHand || gs.yourHand.length === 0)
-          ? isBlitzMode
-            ? [
-                { id: 'preview_8s', rank: '8', suit: 'spades' },
-                { id: 'preview_2s', rank: '2', suit: 'spades' },
-                { id: 'preview_10d', rank: '10', suit: 'diamonds' },
-                { id: 'preview_qc', rank: 'Q', suit: 'clubs' },
-                { id: 'preview_4h', rank: '4', suit: 'hearts' },
-                { id: 'preview_kc', rank: 'K', suit: 'clubs' },
-                { id: 'preview_kh', rank: 'K', suit: 'hearts' },
-              ]
-            : [
-                { id: 'preview_qd', rank: 'Q', suit: 'diamonds' },
-                { id: 'preview_4h', rank: '4', suit: 'hearts' },
-              ]
+          ? [
+              { id: 'preview_3d', rank: '3', suit: 'diamonds' },
+              { id: 'preview_4s', rank: '4', suit: 'spades' },
+            ]
           : gs.yourHand || [];
 
       const n = bottomCards.length;
-      const handStep = isBlitzMode ? (n > 7 ? 0.96 : 1.18) : n > 7 ? 0.92 : 1.24;
+      const handStep = n > 8 ? 0.72 : n > 5 ? 0.92 : 1.06;
       bottomCards.forEach((card, idx) => {
         const playable = gs.status !== 'waiting' && yourTurn && playableIds.has(card.id);
-        const offsetX =
-          (idx - (n - 1) / 2) * handStep - (!isBlitzMode && n <= 2 ? 0.6 : isBlitzMode ? 0.55 : 0);
+        const offsetX = (idx - (n - 1) / 2) * handStep;
         const faceMat = getCardFaceMaterial(card, playable);
         const mesh = new THREE.Mesh(cardGeo, [
           cardEdgeMat,
           cardEdgeMat,
           faceMat,
-          drawBackMat,
+          royalMandalaMat,
           cardEdgeMat,
           cardEdgeMat,
         ]);
-        mesh.position.set(offsetX, playable ? 0.12 : 0.03, 2.38 + idx * 0.008);
-        mesh.rotation.x = 0.16;
+        mesh.scale.set(1.08, 1, 1.08);
+        mesh.position.set(offsetX, playable ? 0.14 : 0.035 + idx * 0.006, 3.25);
+        mesh.rotation.x = 0.12;
+        mesh.rotation.y = (idx - (n - 1) / 2) * -0.025;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.userData = { action: gs.status === 'waiting' ? 'noop' : 'play', card, playable };
@@ -1428,7 +1147,7 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
     const ro = new ResizeObserver(() => {
       const w = Math.max(320, el.clientWidth);
       const h = Math.max(260, el.clientHeight);
-      fitCameraFovForAspect(camera, 45, w, h, 1.42);
+      fitCameraFovForAspect(camera, 44, w, h, 1.4);
       renderer.setSize(w, h, false);
       requestRender();
     });
@@ -1459,14 +1178,14 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
 
   useEffect(() => {
     if (cameraPreset === 'overhead') {
-      camTransitionRef.current.pos.set(0, 9.2, 0.22);
+      camTransitionRef.current.pos.set(0, 10.6, 0.35);
       camTransitionRef.current.target.set(0, 0, 0);
     } else if (cameraPreset === 'dramatic') {
-      camTransitionRef.current.pos.set(0, 5.2, 6.8);
-      camTransitionRef.current.target.set(0, 0.06, 0.1);
+      camTransitionRef.current.pos.set(0, 5.8, 7.6);
+      camTransitionRef.current.target.set(0, 0.08, 0.15);
     } else {
-      camTransitionRef.current.pos.set(0, 7.9, 1.98);
-      camTransitionRef.current.target.set(0, 0.02, 0.12);
+      camTransitionRef.current.pos.set(0, 8.6, 5.2);
+      camTransitionRef.current.target.set(0, 0.04, 0.18);
     }
     camTransitionRef.current.active = true;
     sceneSyncRef.current?.();
@@ -1476,9 +1195,58 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
   const activeSuitLabel = SUIT_LABELS[gameState.activeSuit];
   const isRedSuit = gameState.activeSuit === 'hearts' || gameState.activeSuit === 'diamonds';
 
+  const opponents = gameState.seats.filter((s) => s.uid !== viewerUid);
+  const slottedOpponents = mapOpponentsToSlots(opponents);
+  const mySeat = gameState.seats.find((s) => s.uid === viewerUid);
+  const viewerDisplayCount =
+    gameState.status === 'waiting' && (!gameState.yourHand || gameState.yourHand.length === 0)
+      ? 7
+      : mySeat?.cardCount ?? gameState.yourHand.length;
+
+  const renderSeatOverlay = (seat: SanitizedSeatState, slot: OpponentSlot) => {
+    const activeTurn = gameState.status === 'in_progress' && gameState.currentTurnUid === seat.uid;
+    const countVal = gameState.status === 'waiting' ? 7 : seat.cardCount;
+    const posClass =
+      slot === 'top'
+        ? 'top-3 left-1/2 -translate-x-1/2'
+        : slot === 'left'
+        ? 'top-[42%] left-2 sm:left-3.5 -translate-y-1/2'
+        : 'top-[42%] right-2 sm:right-3.5 -translate-y-1/2';
+
+    return (
+      <div
+        key={seat.uid}
+        className={`pointer-events-none absolute z-20 flex items-center gap-2 rounded-full border px-2.5 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.65)] ${
+          activeTurn
+            ? 'border-[#FBBF24] bg-[#221208]/95'
+            : 'border-[#7C441D]/75 bg-[#160B05]/92'
+        } ${posClass}`}
+      >
+        <div
+          className={`flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full border text-[11px] font-extrabold shrink-0 ${
+            activeTurn
+              ? 'border-[#FBBF24] bg-[#854D0E] text-[#FEF08A]'
+              : 'border-[#573419] bg-[#2C180B] text-amber-100'
+          }`}
+        >
+          {getSeatInitials(seat.displayName)}
+        </div>
+        <div className="hidden sm:block leading-tight pr-0.5 max-w-[96px]">
+          <p className="text-[11px] font-bold text-amber-50 truncate">{seat.displayName}</p>
+          <p className="text-[10px] font-semibold text-amber-200/75">
+            {seat.calledLastCard ? 'Kadi Moja!' : activeTurn ? 'Playing…' : `${countVal} cards`}
+          </p>
+        </div>
+        <div className="flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#E5A93B] px-1.5 font-mono-tabular text-[11px] font-black text-[#1C0D02] shadow-inner">
+          {countVal}
+        </div>
+      </div>
+    );
+  };
+
   if (webglError) {
     return (
-      <div className="w-full h-[360px] rounded-xl border border-[#8A521E]/60 bg-[#C2803A] flex items-center justify-center p-6 text-center text-xs text-amber-50">
+      <div className="w-full h-[360px] rounded-xl border border-[#5B290E] bg-[#281207] flex items-center justify-center p-6 text-center text-xs text-amber-50">
         3D WebGL context unavailable on this device. Use the card hand bar below to play.
       </div>
     );
@@ -1495,11 +1263,13 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
             </strong>
           </span>
           <span className="text-amber-300/50">·</span>
-          <span>Click 3D Deck to draw or click green-ringed 3D Cards to play · Drag to orbit</span>
+          <span>
+            {gameState.seats.length}-Player Table · Click Deck to draw or green-ringed Cards to play
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-[#3D220A] border border-[#8D5824]/55 rounded-lg p-0.5">
+          <div className="flex items-center gap-1 bg-[#241106] border border-[#74401B]/65 rounded-lg p-0.5">
             {(
               [
                 ['default', 'HD View'],
@@ -1513,7 +1283,7 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
                 onClick={() => setCameraPreset(key)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   cameraPreset === key
-                    ? 'bg-[#B97732] text-white'
+                    ? 'bg-[#A1561F] text-white'
                     : 'text-amber-200/75 hover:text-white'
                 }`}
               >
@@ -1531,7 +1301,7 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
       </div>
 
       <div
-        className={`relative w-full overflow-hidden rounded-[20px] border-2 border-[#754316] bg-[#9B5F25] shadow-[0_24px_50px_rgba(0,0,0,0.62)] ${
+        className={`relative w-full overflow-hidden rounded-[22px] border-2 border-[#5D2A0F] bg-[#1B0D05] shadow-[0_24px_54px_rgba(0,0,0,0.75)] ${
           isFullscreen
             ? 'h-[calc(100dvh-132px)] min-h-[560px]'
             : 'h-[560px] sm:h-[680px] lg:h-[760px] xl:h-[810px]'
@@ -1539,35 +1309,16 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
       >
         <div ref={mountRef} className="relative z-10 h-full w-full" />
 
-        {/* Bottom-Right Pause / View Button (||) matching Reference Image */}
-        <button
-          type="button"
-          onClick={() => {
-            if (onToggleFullscreen) {
-              onToggleFullscreen();
-            } else {
-              setCameraPreset((prev) => (prev === 'default' ? 'overhead' : 'default'));
-            }
-          }}
-          title={onToggleFullscreen ? (isFullscreen ? 'Exit Fullscreen' : 'Expand Board') : 'Switch Camera Angle'}
-          aria-label="Board Pause or View Control"
-          className={`absolute bottom-3.5 right-4 z-20 flex h-10 w-16 items-center justify-center gap-1.5 rounded-xl border-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer ${
-            variant === 'blitz'
-              ? 'border-[#E2E8F0]/80 bg-gradient-to-r from-[#111111] via-[#FACC15] to-[#DC2626] shadow-[0_6px_14px_rgba(0,0,0,0.55)] -skew-x-12'
-              : 'border-[#4A290D] bg-[#784A1E] shadow-[0_6px_14px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,215,155,0.28)]'
-          }`}
+        {/* Opponent Avatars & Card Count Medallions around Round Table */}
+        {slottedOpponents.map(({ seat, slot }) => renderSeatOverlay(seat, slot))}
+
+        {/* Bottom Center Gold Card Count Circle Above Player Hand */}
+        <div
+          className="pointer-events-none absolute bottom-[22%] left-1/2 -translate-x-1/2 z-20 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#3C1C08] bg-[#E5A93B] font-mono-tabular text-xs font-black text-[#1A0B03] shadow-[0_6px_14px_rgba(0,0,0,0.6)]"
+          title="Your Cards"
         >
-          <span
-            className={`h-4.5 w-1.5 rounded-sm ${
-              variant === 'blitz' ? 'bg-[#F1F5F9] shadow-[0_1px_3px_rgba(0,0,0,0.85)]' : 'bg-[#FBBF24]'
-            }`}
-          />
-          <span
-            className={`h-4.5 w-1.5 rounded-sm ${
-              variant === 'blitz' ? 'bg-[#F1F5F9] shadow-[0_1px_3px_rgba(0,0,0,0.85)]' : 'bg-[#FBBF24]'
-            }`}
-          />
-        </button>
+          {viewerDisplayCount}
+        </div>
       </div>
     </div>
   );

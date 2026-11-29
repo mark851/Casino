@@ -2,15 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   buildLuxuryRoomEnvironment,
-  createMahoganyTexture,
-  createMarbleStoneTexture,
   createStudioRig,
   fitCameraFovForAspect,
   scheduleSoftwareGlFrame,
   type CameraPresetKey,
 } from './studioScene';
 import { FullscreenToggleButton } from '../FullscreenToggleButton';
-import proBgDrafts from '../../assets/images/pro_bg_drafts_1794922550631.jpg';
 import type { DraftsLegalMoveTarget, DraftsPiece } from '../../shared/types';
 
 interface ThreeDraftsBoardProps {
@@ -39,42 +36,79 @@ function squareToWorld(row: number, col: number): [number, number] {
   return [(col - 3.5) * SQUARE_SIZE, (row - 3.5) * SQUARE_SIZE];
 }
 
-function createDraftsRimTexture(maxAnisotropy: number): THREE.CanvasTexture {
+function createWoodFrameTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const S = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = S;
   canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  const grad = ctx.createLinearGradient(0, 0, S, S);
-  grad.addColorStop(0, '#3a1a0d');
-  grad.addColorStop(0.5, '#1d0b04');
-  grad.addColorStop(1, '#3a1a0d');
-  ctx.fillStyle = grad;
+  // Rich natural warm oak/teak outer cabinet frame
+  const bg = ctx.createLinearGradient(0, 0, S, S);
+  bg.addColorStop(0, '#A55E29');
+  bg.addColorStop(0.5, '#8F4D1E');
+  bg.addColorStop(1, '#793E16');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  ctx.strokeStyle = '#d4af37';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(102, 102, S - 204, S - 204);
-
-  ctx.strokeStyle = 'rgba(255, 215, 106, 0.42)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(24, 24, S - 48, S - 48);
-
-  const files = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  ctx.fillStyle = '#ffd76a';
-  ctx.font = 'bold 46px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (let i = 0; i < 8; i += 1) {
-    const p = 241.4 + i * 223.58;
-    ctx.fillText(files[i], p, S - 56);
-    ctx.fillText(files[i], p, 58);
-    const rank = String(8 - i);
-    ctx.fillText(rank, 54, p);
-    ctx.fillText(rank, S - 54, p);
+  // Fine organic wood grain streaks along top/bottom rails and side rails
+  for (let i = 0; i < 160; i += 1) {
+    const y = (i / 160) * S;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(62, 26, 8, 0.22)' : 'rgba(224, 166, 108, 0.12)';
+    ctx.lineWidth = 1.5 + (i % 3);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(S * 0.33, y + ((i % 9) - 4) * 3, S * 0.66, y - ((i % 7) - 3) * 3, S, y);
+    ctx.stroke();
   }
+
+  // Outer perimeter bevel trim
+  ctx.strokeStyle = 'rgba(54, 24, 6, 0.72)';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, S - 14, S - 14);
+
+  // Signature centered inverted V-chevron wooden inlay at the top rail (matching reference)
+  ctx.save();
+  const topH = 112;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(S, 0);
+  ctx.lineTo(S, topH);
+  ctx.lineTo(S / 2 + 210, topH);
+  ctx.lineTo(S / 2, topH + 34);
+  ctx.lineTo(S / 2 - 210, topH);
+  ctx.lineTo(0, topH);
+  ctx.closePath();
+  const railGrad = ctx.createLinearGradient(0, 0, 0, topH + 34);
+  railGrad.addColorStop(0, '#C9894D');
+  railGrad.addColorStop(0.55, '#DFAD73');
+  railGrad.addColorStop(1, '#9E5E28');
+  ctx.fillStyle = railGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#5D2C0F';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Horizontal grain accents inside top crest rail
+  ctx.strokeStyle = 'rgba(110, 56, 18, 0.28)';
+  ctx.lineWidth = 2;
+  for (let g = 18; g < topH; g += 16) {
+    ctx.beginPath();
+    ctx.moveTo(20, g);
+    ctx.lineTo(S - 20, g);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crisp light cream inner border line framing the 8x8 playing grid (matching reference)
+  const innerMargin = 104;
+  ctx.strokeStyle = '#EFE6D2';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(innerMargin, innerMargin, S - innerMargin * 2, S - innerMargin * 2);
+
+  ctx.strokeStyle = '#7C3E18';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(innerMargin - 11, innerMargin - 11, S - (innerMargin - 11) * 2, S - (innerMargin - 11) * 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -82,10 +116,11 @@ function createDraftsRimTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function createCheckerCrestTexture(
+function createDraftsWoodSquareTexture(
   maxAnisotropy: number,
   baseHex: string,
-  ringHex: string
+  grainDarkHex: string,
+  grainLightHex: string
 ): THREE.CanvasTexture {
   const S = 512;
   const canvas = document.createElement('canvas');
@@ -93,36 +128,95 @@ function createCheckerCrestTexture(
   canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  const grad = ctx.createRadialGradient(S / 2, S / 2, 20, S / 2, S / 2, S * 0.5);
+  const grad = ctx.createLinearGradient(0, 0, S, S);
   grad.addColorStop(0, baseHex);
-  grad.addColorStop(1, '#09090b');
+  grad.addColorStop(0.5, grainLightHex);
+  grad.addColorStop(1, baseHex);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, S, S);
 
-  ctx.strokeStyle = ringHex;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(S / 2, S / 2, S * 0.36, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(S / 2, S / 2, S * 0.24, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Center 5-point star medallion
-  ctx.fillStyle = ringHex;
-  ctx.beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const rad = i % 2 === 0 ? S * 0.16 : S * 0.068;
-    const angle = (i * Math.PI) / 5 - Math.PI / 2;
-    const px = S / 2 + Math.cos(angle) * rad;
-    const py = S / 2 + Math.sin(angle) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  // Fine vertical oak/chestnut wood grain striations matching reference squares
+  for (let i = 0; i < 64; i += 1) {
+    const x = (i / 64) * S + ((i * 13) % 7);
+    ctx.strokeStyle = i % 3 === 0 ? grainDarkHex : grainLightHex;
+    ctx.globalAlpha = i % 3 === 0 ? 0.16 : 0.14;
+    ctx.lineWidth = 1.2 + (i % 3) * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(
+      x + ((i % 5) - 2) * 4,
+      S * 0.35,
+      x - ((i % 5) - 2) * 4,
+      S * 0.7,
+      x + ((i % 3) - 1) * 2,
+      S
+    );
+    ctx.stroke();
   }
-  ctx.closePath();
-  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Crisp subtle edge bevel inside square
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, S - 4, S - 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy || 1;
+  return tex;
+}
+
+function createConcentricWoodPuckTexture(
+  maxAnisotropy: number,
+  centerHex: string,
+  midHex: string,
+  grooveHex: string,
+  rimHighlightHex: string
+): THREE.CanvasTexture {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+
+  const cx = S / 2;
+  const cy = S / 2;
+
+  const baseGrad = ctx.createRadialGradient(cx - 24, cy - 28, 12, cx, cy, S * 0.5);
+  baseGrad.addColorStop(0, rimHighlightHex);
+  baseGrad.addColorStop(0.55, centerHex);
+  baseGrad.addColorStop(1, midHex);
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle natural wood grain across the puck top
+  for (let i = 0; i < 40; i += 1) {
+    const y = (i / 40) * S;
+    ctx.strokeStyle = grooveHex;
+    ctx.globalAlpha = 0.09;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(S * 0.33, y + 6, S * 0.66, y - 6, S, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Classic turned concentric wooden ridges matching reference image checkermen
+  const rings = [0.43, 0.34, 0.25, 0.15];
+  rings.forEach((r, idx) => {
+    ctx.strokeStyle = grooveHex;
+    ctx.lineWidth = idx === 0 ? 10 : 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, S * r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = rimHighlightHex;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, S * (r - 0.022), 0, Math.PI * 2);
+    ctx.stroke();
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -134,85 +228,80 @@ function buildCheckerPieceGroup(
   color: 'red' | 'black',
   isKing: boolean,
   canSelect: boolean,
-  redMat: THREE.Material,
-  blackMat: THREE.Material,
-  redCrestMat: THREE.Material,
-  blackCrestMat: THREE.Material,
+  creamMat: THREE.Material,
+  copperMat: THREE.Material,
+  creamTopMat: THREE.Material,
+  copperTopMat: THREE.Material,
   brassMat: THREE.Material,
   limeMat: THREE.Material,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T
 ): THREE.Group {
   const group = new THREE.Group();
-  const discMat = color === 'red' ? redMat : blackMat;
-  const crestMat = color === 'red' ? redCrestMat : blackCrestMat;
+  // Bottom ('red') = creamy birch wood; Top ('black') = burnt terracotta-orange wood (matches reference image)
+  const discMat = color === 'red' ? creamMat : copperMat;
+  const topCapMat = color === 'red' ? creamTopMat : copperTopMat;
 
   const stackLayers = isKing ? 2 : 1;
   for (let i = 0; i < stackLayers; i += 1) {
-    const baseY = i * 0.21;
-    // Turned grooved checker puck via LatheGeometry (36 segments)
+    const baseY = i * 0.18;
+    // Smooth turned wooden checker puck with beveled concentric ridge silhouette
     const pts = [
       new THREE.Vector2(0.0, baseY),
-      new THREE.Vector2(0.36, baseY),
-      new THREE.Vector2(0.38, baseY + 0.04),
-      new THREE.Vector2(0.38, baseY + 0.16),
-      new THREE.Vector2(0.34, baseY + 0.20),
-      new THREE.Vector2(0.24, baseY + 0.20),
-      new THREE.Vector2(0.21, baseY + 0.175),
-      new THREE.Vector2(0.11, baseY + 0.175),
-      new THREE.Vector2(0.09, baseY + 0.195),
-      new THREE.Vector2(0.0, baseY + 0.195),
+      new THREE.Vector2(0.37, baseY),
+      new THREE.Vector2(0.395, baseY + 0.035),
+      new THREE.Vector2(0.395, baseY + 0.145),
+      new THREE.Vector2(0.355, baseY + 0.178),
+      new THREE.Vector2(0.28, baseY + 0.178),
+      new THREE.Vector2(0.255, baseY + 0.155),
+      new THREE.Vector2(0.18, baseY + 0.155),
+      new THREE.Vector2(0.16, baseY + 0.174),
+      new THREE.Vector2(0.09, baseY + 0.174),
+      new THREE.Vector2(0.075, baseY + 0.158),
+      new THREE.Vector2(0.0, baseY + 0.158),
     ];
-    const disc = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(pts, 36)), discMat);
+    const disc = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(pts, 40)), discMat);
     disc.castShadow = true;
     disc.receiveShadow = true;
     group.add(disc);
 
-    // Top engraved star inlay plate
-    const crestPlate = new THREE.Mesh(
-      trackGeo(new THREE.CircleGeometry(0.22, 32)),
-      crestMat
-    );
-    crestPlate.rotation.x = -Math.PI / 2;
-    crestPlate.position.y = baseY + 0.202;
-    group.add(crestPlate);
-
-    // Metallic rim accent ring
-    const trim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.30, 0.015, 10, 32)), brassMat);
-    trim.rotation.x = Math.PI / 2;
-    trim.position.y = baseY + 0.195;
-    group.add(trim);
+    // Concentric turned-wood top face cap
+    const topPlate = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.34, 36)), topCapMat);
+    topPlate.rotation.x = -Math.PI / 2;
+    topPlate.position.y = baseY + 0.179;
+    topPlate.receiveShadow = true;
+    group.add(topPlate);
   }
 
   // Flying King Golden Crown Emblem
   if (isKing) {
-    const crownBaseY = 0.41;
+    const crownBaseY = 0.36;
     const crownRing = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.20, 0.14, 0.13, 24)),
+      trackGeo(new THREE.CylinderGeometry(0.18, 0.13, 0.11, 24)),
       brassMat
     );
-    crownRing.position.y = crownBaseY + 0.065;
+    crownRing.position.y = crownBaseY + 0.055;
     crownRing.castShadow = true;
     group.add(crownRing);
 
     for (let i = 0; i < 6; i += 1) {
       const a = (i * Math.PI * 2) / 6;
-      const orb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 14, 12)), brassMat);
-      orb.position.set(Math.cos(a) * 0.165, crownBaseY + 0.15, Math.sin(a) * 0.165);
+      const orb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.032, 12, 10)), brassMat);
+      orb.position.set(Math.cos(a) * 0.15, crownBaseY + 0.125, Math.sin(a) * 0.15);
       group.add(orb);
     }
 
     const finialGem = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.06, 16, 14)),
+      trackGeo(new THREE.SphereGeometry(0.052, 14, 12)),
       discMat
     );
-    finialGem.position.y = crownBaseY + 0.14;
+    finialGem.position.y = crownBaseY + 0.115;
     group.add(finialGem);
   }
 
   if (canSelect) {
-    const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.41, 0.025, 10, 32)), limeMat);
+    const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.425, 0.025, 10, 32)), limeMat);
     halo.rotation.x = Math.PI / 2;
-    halo.position.y = 0.025;
+    halo.position.y = 0.024;
     group.add(halo);
   }
 
@@ -247,8 +336,8 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(0, 8.6, 8.4),
-    target: new THREE.Vector3(0, 0.1, 0),
+    pos: new THREE.Vector3(0, 10.6, 3.4),
+    target: new THREE.Vector3(0, 0.06, 0),
   });
 
   const latestPropsRef = useRef({
@@ -281,17 +370,23 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
     let rig: ReturnType<typeof createStudioRig>;
     try {
       rig = createStudioRig(el, {
-        backgroundHex: 0x0b0a08,
-        fogHex: 0x0b0a08,
+        backgroundHex: 0x160f08,
+        fogHex: 0x160f08,
         fogDensity: 0.004,
         fov: 40,
-        minAspect: 1.12,
+        minAspect: 1.05,
         shadowBounds: 7.5,
-        initialCamera: [0, 8.6, orientBlack ? -8.4 : 8.4],
-        initialTarget: [0, 0.1, 0],
+        initialCamera: [0, 10.6, orientBlack ? -3.4 : 3.4],
+        initialTarget: [0, 0.06, 0],
         minDistance: 5.5,
         maxDistance: 20,
         roomTheme: 'drafts',
+        antiGlareBoard: true,
+        toneMappingExposure: 0.94,
+        hemiIntensity: 0.8,
+        keyIntensity: 0.88,
+        rimIntensity: 0.25,
+        environmentIntensity: 0.14,
       });
     } catch {
       setWebglError(true);
@@ -307,7 +402,6 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
-    // Grounded 3D Studio Plinth & Contact Shadow
     const bgRoom = buildLuxuryRoomEnvironment(rig, {
       theme: 'drafts',
       tableBottomY: -0.42,
@@ -315,91 +409,92 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
       pedestalScale: 1.05,
     });
 
-    const walnutTex = trackTexture(createMahoganyTexture(maxAniso, '#44200f', '#1c0c04'));
-    const rimTex = trackTexture(createDraftsRimTexture(maxAniso));
-    const creamMarbleTex = trackTexture(
-      createMarbleStoneTexture(maxAniso, '#e2ceb0', '#a98e68', '#f3e5ce')
+    const woodFrameTex = trackTexture(createWoodFrameTexture(maxAniso));
+    const creamSquareTex = trackTexture(
+      createDraftsWoodSquareTexture(maxAniso, '#DECBA2', '#9D7B4A', '#EBE0C4')
     );
-    const greenMarbleTex = trackTexture(
-      createMarbleStoneTexture(maxAniso, '#093e25', '#2c7952', '#105434')
+    const brownSquareTex = trackTexture(
+      createDraftsWoodSquareTexture(maxAniso, '#8C3C1D', '#4F1B08', '#9C4826')
     );
-    const redCrestTex = trackTexture(createCheckerCrestTexture(maxAniso, '#d92626', '#ffd76a'));
-    const blackCrestTex = trackTexture(createCheckerCrestTexture(maxAniso, '#1f2937', '#d4af37'));
+    const creamTopTex = trackTexture(
+      createConcentricWoodPuckTexture(maxAniso, '#DFCEAA', '#C1AC81', '#8F774B', '#F3E8CE')
+    );
+    const copperTopTex = trackTexture(
+      createConcentricWoodPuckTexture(maxAniso, '#C65E24', '#983C12', '#682407', '#E3884F')
+    );
 
     const cabinetMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        map: walnutTex,
-        roughness: 0.28,
-        metalness: 0.08,
-        clearcoat: 0.55,
+      new THREE.MeshStandardMaterial({
+        color: 0x7e4219,
+        roughness: 0.62,
+        metalness: 0.02,
       })
     );
     const rimTopMat = trackMaterial(
-      new THREE.MeshStandardMaterial({ map: rimTex, roughness: 0.3, metalness: 0.14 })
+      new THREE.MeshStandardMaterial({
+        map: woodFrameTex,
+        roughness: 0.58,
+        metalness: 0.02,
+      })
     );
     const brassMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({ color: 0xd4af37, roughness: 0.2, metalness: 0.9, clearcoat: 0.5 })
+      new THREE.MeshPhysicalMaterial({ color: 0xd4af37, roughness: 0.24, metalness: 0.85, clearcoat: 0.35 })
     );
     const lightSqMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        map: creamMarbleTex,
-        roughness: 0.26,
-        metalness: 0.04,
-        clearcoat: 0.45,
+      new THREE.MeshStandardMaterial({
+        map: creamSquareTex,
+        roughness: 0.66,
+        metalness: 0.01,
       })
     );
     const darkSqMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        map: greenMarbleTex,
-        roughness: 0.28,
-        metalness: 0.06,
-        clearcoat: 0.48,
+      new THREE.MeshStandardMaterial({
+        map: brownSquareTex,
+        roughness: 0.66,
+        metalness: 0.02,
       })
     );
     const selectedSqMat = trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xc2931e,
+        color: 0xd9a82b,
         emissive: 0x6b4b08,
-        emissiveIntensity: 0.45,
-        roughness: 0.28,
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
       })
     );
     const lastDarkSqMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        map: greenMarbleTex,
-        color: 0x26925e,
-        roughness: 0.28,
-        clearcoat: 0.45,
+      new THREE.MeshStandardMaterial({
+        map: brownSquareTex,
+        color: 0xc26c38,
+        roughness: 0.55,
       })
     );
-    const redCheckerMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xd92626,
-        roughness: 0.2,
-        metalness: 0.08,
-        clearcoat: 0.78,
+    const creamCheckerMat = trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9c69f,
+        roughness: 0.52,
+        metalness: 0.02,
       })
     );
-    const blackCheckerMat = trackMaterial(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x191d24,
-        roughness: 0.22,
-        metalness: 0.16,
-        clearcoat: 0.72,
+    const copperCheckerMat = trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xc15821,
+        roughness: 0.5,
+        metalness: 0.03,
       })
     );
-    const redCrestMat = trackMaterial(
-      new THREE.MeshStandardMaterial({ map: redCrestTex, roughness: 0.25 })
+    const creamTopMat = trackMaterial(
+      new THREE.MeshStandardMaterial({ map: creamTopTex, roughness: 0.54, metalness: 0.02 })
     );
-    const blackCrestMat = trackMaterial(
-      new THREE.MeshStandardMaterial({ map: blackCrestTex, roughness: 0.25 })
+    const copperTopMat = trackMaterial(
+      new THREE.MeshStandardMaterial({ map: copperTopTex, roughness: 0.52, metalness: 0.02 })
     );
     const limeMat = trackMaterial(
       new THREE.MeshStandardMaterial({
         color: 0x9ce800,
         emissive: 0x4b7700,
         emissiveIntensity: 0.65,
-        roughness: 0.25,
+        roughness: 0.28,
       })
     );
     const captureGoldMat = trackMaterial(
@@ -407,42 +502,24 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
         color: 0xffd76a,
         emissive: 0x8f6608,
         emissiveIntensity: 0.7,
-        roughness: 0.2,
+        roughness: 0.24,
       })
     );
 
-    const cabinet = new THREE.Mesh(trackGeometry(new THREE.BoxGeometry(9.04, 0.42, 9.04)), cabinetMat);
+    const cabinet = new THREE.Mesh(trackGeometry(new THREE.BoxGeometry(8.98, 0.42, 8.98)), cabinetMat);
     cabinet.position.y = -0.21;
     cabinet.castShadow = true;
     cabinet.receiveShadow = true;
     scene.add(cabinet);
 
-    const cornerBracketGeo = trackGeometry(new THREE.BoxGeometry(0.44, 0.44, 0.44));
-    for (const [cx, cz] of [
-      [-4.34, -4.34],
-      [4.34, -4.34],
-      [-4.34, 4.34],
-      [4.34, 4.34],
-    ]) {
-      const bracket = new THREE.Mesh(cornerBracketGeo, brassMat);
-      bracket.position.set(cx, -0.21, cz);
-      bracket.castShadow = true;
-      scene.add(bracket);
-    }
-
-    const rimTop = new THREE.Mesh(trackGeometry(new THREE.PlaneGeometry(9.0, 9.0)), rimTopMat);
+    const rimTop = new THREE.Mesh(trackGeometry(new THREE.PlaneGeometry(8.94, 8.94)), rimTopMat);
     rimTop.rotation.x = -Math.PI / 2;
     rimTop.position.y = 0.002;
     rimTop.receiveShadow = true;
     scene.add(rimTop);
 
-    // Brass inlay border around the 8x8 grid
-    const inlay = new THREE.Mesh(trackGeometry(new THREE.BoxGeometry(8.16, 0.02, 8.16)), brassMat);
-    inlay.position.y = 0.006;
-    scene.add(inlay);
-
     const squareMeshes: THREE.Mesh[][] = [];
-    const squareGeo = trackGeometry(new THREE.BoxGeometry(SQUARE_SIZE * 0.996, 0.04, SQUARE_SIZE * 0.996));
+    const squareGeo = trackGeometry(new THREE.BoxGeometry(SQUARE_SIZE * 0.996, 0.036, SQUARE_SIZE * 0.996));
     const clickables: THREE.Object3D[] = [];
 
     for (let r = 0; r < 8; r += 1) {
@@ -451,7 +528,7 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
         const isDark = (r + c) % 2 === 1;
         const sq = new THREE.Mesh(squareGeo, isDark ? darkSqMat : lightSqMat);
         const [wx, wz] = squareToWorld(r, c);
-        sq.position.set(wx, 0.022, wz);
+        sq.position.set(wx, 0.02, wz);
         sq.receiveShadow = true;
         sq.userData = { row: r, col: c };
         scene.add(sq);
@@ -496,7 +573,7 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
       for (const t of targets) {
         const [wx, wz] = squareToWorld(t.toRow, t.toCol);
         const disc = new THREE.Mesh(moveDiscGeo, t.isCapture ? captureGoldMat : limeMat);
-        disc.position.set(wx, 0.06, wz);
+        disc.position.set(wx, 0.056, wz);
         disc.userData = { row: t.toRow, col: t.toCol };
         markersGroup.add(disc);
       }
@@ -516,17 +593,17 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
             piece.color,
             piece.king,
             canSelect,
-            redCheckerMat,
-            blackCheckerMat,
-            redCrestMat,
-            blackCrestMat,
+            creamCheckerMat,
+            copperCheckerMat,
+            creamTopMat,
+            copperTopMat,
             brassMat,
             limeMat,
             trackGeometry
           );
           const [wx, wz] = squareToWorld(r, c);
           const isSel = sel?.row === r && sel?.col === c;
-          pGroup.position.set(wx, isSel ? 0.18 : 0.042, wz);
+          pGroup.position.set(wx, isSel ? 0.16 : 0.039, wz);
           pGroup.traverse((child) => {
             child.userData = { row: r, col: c };
           });
@@ -636,7 +713,7 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
     const ro = new ResizeObserver(() => {
       const w = Math.max(320, el.clientWidth);
       const h = Math.max(260, el.clientHeight);
-      fitCameraFovForAspect(camera, 40, w, h, 1.12);
+      fitCameraFovForAspect(camera, 40, w, h, 1.05);
       renderer.setSize(w, h, false);
       requestRender();
     });
@@ -668,20 +745,20 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
   useEffect(() => {
     const sideSign = orientBlack ? -1 : 1;
     if (cameraPreset === 'overhead') {
-      camTransitionRef.current.pos.set(0, 12.6, sideSign * 1.3);
+      camTransitionRef.current.pos.set(0, 12.6, sideSign * 0.9);
     } else if (cameraPreset === 'dramatic') {
       camTransitionRef.current.pos.set(sideSign * 5.0, 5.2, sideSign * 8.2);
     } else {
-      camTransitionRef.current.pos.set(0, 8.6, sideSign * 8.4);
+      camTransitionRef.current.pos.set(0, 10.6, sideSign * 3.4);
     }
-    camTransitionRef.current.target.set(0, 0.1, 0);
+    camTransitionRef.current.target.set(0, 0.06, 0);
     camTransitionRef.current.active = true;
     sceneSyncRef.current?.();
   }, [orientBlack, cameraPreset]);
 
   if (webglError) {
     return (
-      <div className="w-full aspect-square max-w-[560px] rounded-xl border border-[#D4AF37]/40 bg-[#0d110e] flex items-center justify-center p-6 text-center text-xs text-neutral-300">
+      <div className="w-full aspect-square max-w-[560px] rounded-xl border border-[#D4AF37]/40 bg-[#1B1008] flex items-center justify-center p-6 text-center text-xs text-neutral-300">
         3D WebGL context unavailable on this device. Enable hardware acceleration to display the 3D checkerboard.
       </div>
     );
@@ -708,7 +785,7 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
                 onClick={() => setCameraPreset(key)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   cameraPreset === key
-                    ? 'bg-[#0D4A2E] text-[#FFD76A]'
+                    ? 'bg-[#8C3C1D] text-[#FFD76A]'
                     : 'text-neutral-400 hover:text-white'
                 }`}
               >
@@ -726,20 +803,10 @@ export const ThreeDraftsBoard: React.FC<ThreeDraftsBoardProps> = ({
       </div>
 
       <div
-        className={`relative w-full overflow-hidden rounded-xl border-2 border-[#D4AF37]/60 bg-[#0B0A08] shadow-[0_24px_48px_rgba(0,0,0,0.85)] ${
+        className={`relative w-full overflow-hidden rounded-xl border-2 border-[#A55E29]/70 bg-[#160F08] shadow-[0_24px_48px_rgba(0,0,0,0.85)] ${
           isFullscreen ? 'h-[calc(100dvh-170px)] min-h-[540px]' : 'h-[480px] sm:h-[580px] lg:h-[620px]'
         }`}
       >
-        <img
-          src={proBgDrafts}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_38%,rgba(8,7,5,0.58)_100%)]"
-        />
         <div ref={mountRef} className="relative z-10 h-full w-full" />
       </div>
     </div>

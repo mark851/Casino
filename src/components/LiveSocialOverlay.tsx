@@ -28,7 +28,7 @@ const GAME_LABELS: Record<TableGameType, string> = {
 type DrawerFilter = 'all' | 'online' | 'offline' | 'friends';
 
 export const LiveSocialOverlay: React.FC = () => {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, wallet } = useAuth();
   const {
     players,
     onlinePlayers,
@@ -48,6 +48,8 @@ export const LiveSocialOverlay: React.FC = () => {
     sendDirectMessage,
     acceptPlayInvite,
     declinePlayInvite,
+    autoRequestsEnabled,
+    setAutoRequestsEnabled,
   } = useSocial();
 
   const myUid = firebaseUser?.uid || '';
@@ -201,7 +203,20 @@ export const LiveSocialOverlay: React.FC = () => {
                   <span className="text-neutral-400">{offlinePlayers.length} Offline</span>
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                <button
+                  type="button"
+                  onClick={() => setAutoRequestsEnabled(!autoRequestsEnabled)}
+                  title="Automatically receive play requests when your wallet has UGX 1,000 or more"
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                    autoRequestsEnabled
+                      ? 'border-[#9CE800]/60 bg-[#073A22] text-[#9CE800] hover:bg-[#0B5030]'
+                      : 'border-white/15 bg-white/5 text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  <Swords className="h-3.5 w-3.5" />
+                  <span>Auto Requests: {autoRequestsEnabled ? 'ON' : 'OFF'}</span>
+                </button>
                 <Link
                   to="/friends"
                   onClick={closeChatDrawer}
@@ -471,7 +486,7 @@ export const LiveSocialOverlay: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#9CE800]">
-                  Play Request ({incomingPendingInvites.length})
+                  {latestInvite.inviteId.startsWith('inv_auto_') ? 'Auto Play Request' : 'Play Request'} ({incomingPendingInvites.length})
                 </p>
                 <p className="text-sm font-bold text-white truncate">
                   {latestInvite.fromName}{' '}
@@ -481,15 +496,27 @@ export const LiveSocialOverlay: React.FC = () => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleDeclineInvite()}
-              disabled={busyId === latestInvite.inviteId}
-              aria-label="Decline invite"
-              className="text-neutral-400 hover:text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {latestInvite.inviteId.startsWith('inv_auto_') && (
+                <button
+                  type="button"
+                  onClick={() => setAutoRequestsEnabled(!autoRequestsEnabled)}
+                  className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-neutral-300 hover:text-white cursor-pointer"
+                  title="Pause automatic play requests"
+                >
+                  {autoRequestsEnabled ? 'Pause Auto' : 'Auto Off'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleDeclineInvite()}
+                disabled={busyId === latestInvite.inviteId}
+                aria-label="Decline invite"
+                className="text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div className="rounded-xl border border-white/10 bg-[#04120B] px-3 py-2 text-xs space-y-1">
@@ -504,6 +531,11 @@ export const LiveSocialOverlay: React.FC = () => {
             <p className="text-[11px] text-neutral-400 truncate">
               Table: {latestInvite.roomName} ({latestInvite.roomCode})
             </p>
+            {latestInvite.inviteId.startsWith('inv_auto_') && (
+              <p className="text-[10px] font-semibold text-[#9CE800]">
+                Wallet Ready: UGX {Number(wallet?.availableBalance ?? 0).toLocaleString()} available
+              </p>
+            )}
             {latestInvite.message && (
               <p className="text-[11px] text-neutral-200 italic">“{latestInvite.message}”</p>
             )}

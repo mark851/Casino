@@ -93,8 +93,8 @@ export const DraftsTableView: React.FC<DraftsTableViewProps> = ({
               <span
                 className={`h-3.5 w-3.5 rounded-full border ${
                   orientBlack
-                    ? 'bg-[#DC2626] border-[#FFD76A]'
-                    : 'bg-[#1F242D] border-[#FFD76A]'
+                    ? 'bg-[#DFCEAA] border-[#8F774B]'
+                    : 'bg-[#C65E24] border-[#682407]'
                 }`}
               />
               <span className="font-semibold text-white">
@@ -155,8 +155,8 @@ export const DraftsTableView: React.FC<DraftsTableViewProps> = ({
               <span
                 className={`h-3.5 w-3.5 rounded-full border ${
                   orientBlack
-                    ? 'bg-[#1F242D] border-[#FFD76A]'
-                    : 'bg-[#DC2626] border-[#FFD76A]'
+                    ? 'bg-[#C65E24] border-[#682407]'
+                    : 'bg-[#DFCEAA] border-[#8F774B]'
                 }`}
               />
               <span className="font-semibold text-white">

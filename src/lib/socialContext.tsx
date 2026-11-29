@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './authContext';
-import { getStore, notifyStore, subscribeStore } from './localStore';
+import { getStore, listPublicRoomsFromStore, notifyStore, subscribeStore } from './localStore';
 import {
   fetchDirectChatHistoryApi,
   isPresenceOnline,
@@ -14,6 +14,8 @@ import {
   sendPlayInviteApi,
 } from './socialService';
 import { createLocalRoom } from './roomFallbackService';
+import { MIN_GAME_STAKE_UGX } from './walletService';
+import { getStore as getRawStore, pushNotification } from './localStore';
 import { requestSmartContenderReply } from './smartReplyClient';
 import { contenderPlayerId, normalizeAiConfig } from '../shared/aiPersonas';
 import { generatePlayerId } from '../utils/validation';
@@ -25,6 +27,7 @@ import type {
   FriendshipRecord,
   GameInviteRecord,
   PlayerPresenceRecord,
+  PublicRoomSummary,
   TableGameType,
 } from '../shared/types';
 
@@ -93,12 +96,16 @@ interface SocialContextValue {
   acceptPlayInvite: (invite: GameInviteRecord) => Promise<void>;
   declinePlayInvite: (inviteId: string) => Promise<void>;
   cancelPlayInvite: (inviteId: string) => Promise<void>;
+  autoRequestsEnabled: boolean;
+  setAutoRequestsEnabled: (enabled: boolean) => void;
+  autoInviteOnlinePlayersToRoom: (roomId: string) => Promise<number>;
+  openPublicTables: PublicRoomSummary[];
 }
 
 const SocialContext = createContext<SocialContextValue | null>(null);
 
 export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { firebaseUser, userDoc, playerProfile } = useAuth();
+  const { firebaseUser, userDoc, playerProfile, wallet } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -107,7 +114,25 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [typingByPairId, setTypingByPairId] = useState<Record<string, TypingIndicatorUser[]>>({});
   const [activeChatUid, setActiveChatUidState] = useState<string | null>(null);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [autoRequestsEnabled, setAutoRequestsEnabledState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('cr_auto_play_requests') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const timersRef = useRef<number[]>([]);
+  const lastAutoFromUidRef = useRef<string>('');
+  const autoInviteSentCountRef = useRef<number>(0);
+
+  const setAutoRequestsEnabled = useCallback((enabled: boolean) => {
+    setAutoRequestsEnabledState(enabled);
+    try {
+      window.localStorage.setItem('cr_auto_play_requests', enabled ? '1' : '0');
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
 
   useEffect(() => {
     return subscribeStore(() => setStoreTick((t) => t + 1));
@@ -287,6 +312,11 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const totalUnreadChats = useMemo(
     () => Object.values(unreadSenders).reduce((sum, n) => sum + n, 0),
     [unreadSenders]
+  );
+
+  const openPublicTables = useMemo(
+    () => listPublicRoomsFromStore(),
+    [store.rooms]
   );
 
   const refreshSocial = useCallback(async () => {
@@ -489,6 +519,203 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     await respondToPlayInviteApi(inviteId, 'cancelled');
   }, []);
 
+  const autoInviteOnlinePlayersToRoom = useCallback(
+    async (roomId: string): Promise<number> => {
+      if (!myUid) return 0;
+      const room = getRawStore().rooms[roomId];
+      if (!room) return 0;
+      const currentSeated = room.playerUids.length + room.aiSeats.length;
+      const slotsLeft = Math.max(0, room.maxPlayers - currentSeated);
+      if (slotsLeft === 0) return 0;
+
+      const candidates = onlinePlayers
+        .filter((p) => {
+          if (room.playerUids.includes(p.uid)) return false;
+          const rawId = p.uid.replace(/^virtual_/, '');
+          if (room.aiSeats.some((a) => a.uid === rawId || a.uid === p.uid)) return false;
+          return true;
+        })
+        .slice(0, slotsLeft);
+
+      let sent = 0;
+      for (const target of candidates) {
+        await sendPlayInvite({
+          toUid: target.uid,
+          toName: target.displayName,
+          gameType: room.gameType,
+          maxPlayers: room.maxPlayers,
+          entryFeeUgx: room.entryFeeUgx,
+          roomId: room.roomId,
+          roomName: room.name,
+          message: `Open seat at ${room.name} — join us now!`,
+          navigateToTable: false,
+        });
+        sent += 1;
+      }
+      return sent;
+    },
+    [myUid, onlinePlayers, sendPlayInvite]
+  );
+
+  // Automatic Play Requests when player has UGX money available in their wallet
+  const availableBalance = Number(wallet?.availableBalance ?? 0);
+  const isVerifiedPlayer = Boolean(myUid && firebaseUser?.emailVerified);
+  const isInsideAdmin = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    if (!isVerifiedPlayer || availableBalance < MIN_GAME_STAKE_UGX) {
+      // Cancel stale automatic invites if balance drops below min stake
+      const s = getRawStore();
+      let changed = false;
+      Object.values(s.invites).forEach((inv) => {
+        if (
+          inv.toUid === myUid &&
+          inv.status === 'pending' &&
+          inv.inviteId.startsWith('inv_auto_')
+        ) {
+          inv.status = 'cancelled';
+          changed = true;
+        }
+      });
+      if (changed) notifyStore();
+      return;
+    }
+
+    if (!autoRequestsEnabled || Boolean(currentRouteRoomId) || isInsideAdmin) {
+      return;
+    }
+
+    const dispatchAutoPlayRequest = async () => {
+      const s = getRawStore();
+      const now = Date.now();
+      const existingPending = Object.values(s.invites).filter(
+        (inv) =>
+          inv.toUid === myUid &&
+          inv.status === 'pending' &&
+          now - inv.createdAtMs < 90000
+      );
+      if (existingPending.length > 0) return;
+
+      const contenders = onlinePlayers.filter((p) => p.uid !== lastAutoFromUidRef.current);
+      const pool = contenders.length > 0 ? contenders : onlinePlayers;
+      if (pool.length === 0) return;
+
+      const challenger = pool[Math.floor(Math.random() * pool.length)];
+      lastAutoFromUidRef.current = challenger.uid;
+
+      const gameChoices: Array<{ game: TableGameType; maxPlayers: number; label: string; note: string }> = [
+        {
+          game: 'matatu',
+          maxPlayers: 4,
+          label: `${challenger.displayName.split(' ')[0]}'s 4P Matatu Table`,
+          note: 'Seats filling fast for 4-player Matatu Royale! Join us?',
+        },
+        {
+          game: 'matatu',
+          maxPlayers: 2,
+          label: `${challenger.displayName.split(' ')[0]}'s Matatu 1v1`,
+          note: 'Quick Matatu showdown — winner takes the pot!',
+        },
+        {
+          game: 'ludo',
+          maxPlayers: 4,
+          label: `${challenger.displayName.split(' ')[0]}'s Ludo Arena`,
+          note: 'Come roll the dice in 4-player Ludo Master!',
+        },
+        {
+          game: 'chess',
+          maxPlayers: 2,
+          label: `${challenger.displayName.split(' ')[0]}'s Chess Board`,
+          note: 'Ready for a sharp Kampala Chess match?',
+        },
+        {
+          game: 'drafts',
+          maxPlayers: 2,
+          label: `${challenger.displayName.split(' ')[0]}'s Uganda Drafts`,
+          note: 'Challenge me on the Uganda Drafts board!',
+        },
+      ];
+      const chosen = gameChoices[Math.floor(Math.random() * gameChoices.length)];
+
+      const affordableTiers = [1000, 2000, 5000, 10000].filter((amt) => amt <= availableBalance);
+      const stake =
+        affordableTiers.length > 0
+          ? affordableTiers[Math.floor(Math.random() * Math.min(affordableTiers.length, 2))]
+          : MIN_GAME_STAKE_UGX;
+
+      const room = await createLocalRoom({
+        hostUid: myUid,
+        hostName: myName,
+        name: chosen.label,
+        isPrivate: false,
+        gameType: chosen.game,
+        mode: 'bot',
+        maxPlayers: chosen.maxPlayers,
+        entryFeeUgx: stake,
+      });
+
+      if (challenger.uid.startsWith('virtual_')) {
+        const aiConfig = normalizeAiConfig(s.aiConfig);
+        const persona = aiConfig.roster.find((p) => `virtual_${p.id}` === challenger.uid);
+        if (persona) {
+          room.aiSeats = [
+            { uid: persona.id, displayName: persona.name, gender: persona.gender },
+          ];
+          room.updatedAt = Date.now();
+        }
+      }
+
+      const invite: GameInviteRecord = {
+        inviteId: `inv_auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        fromUid: challenger.uid,
+        fromName: challenger.displayName,
+        fromPlayerId: challenger.playerId,
+        toUid: myUid,
+        toName: myName,
+        gameType: chosen.game,
+        maxPlayers: chosen.maxPlayers,
+        entryFeeUgx: stake,
+        roomId: room.roomId,
+        roomCode: room.roomCode,
+        roomName: room.name,
+        message: chosen.note,
+        status: 'pending',
+        createdAtMs: Date.now(),
+      };
+      await sendPlayInviteApi(invite);
+      autoInviteSentCountRef.current += 1;
+      soundFx.play('chat-pop');
+      pushNotification(myUid, {
+        title: `Play Request from ${challenger.displayName}`,
+        message: `${chosen.label} · UGX ${stake.toLocaleString()} entry`,
+        type: 'info',
+        category: 'system',
+      });
+    };
+
+    const initialDelayMs = autoInviteSentCountRef.current === 0 ? 4000 : 12000;
+    const firstTimer = window.setTimeout(() => {
+      void dispatchAutoPlayRequest();
+    }, initialDelayMs);
+    const intervalId = window.setInterval(() => {
+      void dispatchAutoPlayRequest();
+    }, 32000);
+
+    return () => {
+      window.clearTimeout(firstTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [
+    isVerifiedPlayer,
+    availableBalance,
+    autoRequestsEnabled,
+    currentRouteRoomId,
+    isInsideAdmin,
+    myUid,
+    myName,
+    onlinePlayers,
+  ]);
+
   return (
     <SocialContext.Provider
       value={{
@@ -522,6 +749,10 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         acceptPlayInvite,
         declinePlayInvite,
         cancelPlayInvite,
+        autoRequestsEnabled,
+        setAutoRequestsEnabled,
+        autoInviteOnlinePlayersToRoom,
+        openPublicTables,
       }}
     >
       {children}

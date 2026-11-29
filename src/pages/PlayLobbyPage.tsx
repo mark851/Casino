@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { useSocial } from '../lib/socialContext';
-import { subscribeStore } from '../lib/localStore';
+import { getStore, subscribeStore } from '../lib/localStore';
 import {
   createLocalRoom,
   joinLocalRoomByCode,
@@ -54,6 +54,9 @@ export const PlayLobbyPage: React.FC = () => {
     players,
     sendFriendRequest,
     openChatWith,
+    autoRequestsEnabled,
+    setAutoRequestsEnabled,
+    autoInviteOnlinePlayersToRoom,
   } = useSocial();
 
   const [rooms, setRooms] = useState<PublicRoomSummary[]>([]);
@@ -64,7 +67,8 @@ export const PlayLobbyPage: React.FC = () => {
   const [roomName, setRoomName] = useState('Kampala Royal Table');
   const [gameType, setGameType] = useState<TableGameType>('matatu');
   const [mode, setMode] = useState<'multiplayer' | 'bot'>('multiplayer');
-  const [maxPlayers, setMaxPlayers] = useState<number>(2);
+  const [maxPlayers, setMaxPlayers] = useState<number>(4);
+  const [quickMatatuSeats, setQuickMatatuSeats] = useState<2 | 3 | 4>(4);
   const [stakeInput, setStakeInput] = useState<string>(String(MIN_GAME_STAKE_UGX));
   const [isPrivate, setIsPrivate] = useState(false);
   const [waitForFriends, setWaitForFriends] = useState(true);
@@ -137,6 +141,9 @@ export const PlayLobbyPage: React.FC = () => {
         maxPlayers: effectiveMaxPlayers,
         entryFeeUgx: effectiveStake,
       });
+      if (effectiveMode === 'multiplayer' && availableBalance >= MIN_GAME_STAKE_UGX && autoRequestsEnabled) {
+        void autoInviteOnlinePlayersToRoom(created.roomId);
+      }
       navigate(`/game/${created.roomId}`);
     } catch (err) {
       setError(extractWalletErrorMessage(err, 'Unable to create room.'));
@@ -174,6 +181,7 @@ export const PlayLobbyPage: React.FC = () => {
       setError('Sign in to open a table.');
       return;
     }
+    const existing = getStore().rooms[r.roomId];
     await saveLocalRoomConfig({
       roomId: r.roomId,
       roomCode: r.roomCode,
@@ -185,8 +193,11 @@ export const PlayLobbyPage: React.FC = () => {
       mode: r.mode,
       maxPlayers: r.maxPlayers,
       entryFeeUgx: r.entryFeeUgx || MIN_GAME_STAKE_UGX,
-      playerUids: [r.hostUid, firebaseUser.uid].filter((v, i, arr) => arr.indexOf(v) === i),
-      aiSeats: [],
+      playerUids: [
+        ...(existing?.playerUids || [r.hostUid]),
+        firebaseUser.uid,
+      ].filter((v, i, arr) => arr.indexOf(v) === i),
+      aiSeats: existing?.aiSeats || [],
       status: r.status || 'waiting',
       createdAt: r.createdAt || Date.now(),
       updatedAt: Date.now(),
@@ -197,14 +208,14 @@ export const PlayLobbyPage: React.FC = () => {
   const quickTiles = [
     {
       title: 'Matatu Royale',
-      caption: `Quick Match · 2P · Entry UGX ${stakeUgx.toLocaleString()}`,
+      caption: `${quickMatatuSeats}P Table · Quick Match · Entry UGX ${stakeUgx.toLocaleString()}`,
       img: tileMatatuRoyaleImg,
       onClick: () =>
         void createRoom({
-          overrideName: 'Matatu Royale Arena',
+          overrideName: `Matatu Royale ${quickMatatuSeats}P`,
           overrideGame: 'matatu',
           overrideMode: 'bot',
-          overridePlayers: 2,
+          overridePlayers: quickMatatuSeats,
           overrideStakeUgx: stakeUgx,
         }),
     },
@@ -342,6 +353,80 @@ export const PlayLobbyPage: React.FC = () => {
           </div>
         )}
 
+        {/* Open Public Tables — Live Notifications Up Top */}
+        <section className="emerald-card-surface rounded-2xl border-2 border-[#9CE800]/45 p-5 space-y-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.65)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#9CE800] animate-pulse shrink-0" />
+                <DoorOpen className="h-5 w-5 text-[#FFD76A]" />
+                <span>Open Public Tables — Live Notifications</span>
+                <span className="rounded-full bg-[#9CE800] px-2 py-0.5 font-mono-tabular text-[11px] font-extrabold text-black">
+                  {rooms.length} Live
+                </span>
+              </h3>
+              <p className="text-xs text-neutral-300">
+                Active public tables waiting for challengers right now. Join any open table below.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchRooms()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#062E1C] px-3.5 py-1.5 text-xs font-semibold text-[#FFD76A] hover:text-white cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {loading ? (
+            <p className="text-xs text-neutral-400 py-2">Loading live tables…</p>
+          ) : rooms.length === 0 ? (
+            <p className="text-xs text-neutral-400 py-2">
+              No public tables waiting right now. Open a custom table or click one of the instant play tiles below.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {rooms.map((r) => (
+                <div
+                  key={r.roomId}
+                  className="rounded-xl border border-[#D4AF37]/30 bg-[#04140C] p-3.5 flex items-center justify-between gap-3 hover:border-[#FFD76A]/65 transition-colors"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-white truncate">{r.name}</span>
+                      <span className="text-[11px] font-mono-tabular text-[#FFD76A] shrink-0">
+                        {r.roomCode}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-300 flex flex-wrap items-center gap-1.5">
+                      <span className="capitalize font-medium">{r.gameType || 'matatu'}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3 w-3 text-[#9CE800]" />
+                        {r.playerCount}/{r.maxPlayers}
+                      </span>
+                      <span>·</span>
+                      <span className="font-mono-tabular text-[#FFD76A] font-bold">
+                        UGX {(r.entryFeeUgx || MIN_GAME_STAKE_UGX).toLocaleString()}
+                      </span>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleEnterPublicRoom(r)}
+                    className="gold-shimmer-btn rounded-full px-4 py-2 text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    Open Table
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Live Online & Offline Players Directory Strip */}
         <section className="emerald-card-surface rounded-2xl border border-[#D4AF37]/30 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -386,6 +471,19 @@ export const PlayLobbyPage: React.FC = () => {
                   className="w-44 rounded-full border border-white/15 bg-[#04120B] pl-8 pr-3 py-1.5 text-xs text-white focus:border-[#FFD76A] focus:outline-none"
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => setAutoRequestsEnabled(!autoRequestsEnabled)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap ${
+                  autoRequestsEnabled
+                    ? 'border-[#9CE800]/60 bg-[#073A22] text-[#9CE800] hover:bg-[#0B5030]'
+                    : 'border-white/15 bg-[#04120B] text-neutral-400 hover:text-white'
+                }`}
+                title="When wallet has UGX 1,000+, automatically receive and dispatch play invites"
+              >
+                <Swords className="h-3.5 w-3.5" />
+                <span>Auto Requests: {autoRequestsEnabled ? 'ON' : 'OFF'}</span>
+              </button>
               <Link
                 to="/friends"
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/50 bg-[#06321E] px-4 py-2 text-xs font-bold text-[#FFD76A] hover:bg-[#0A4A2D] whitespace-nowrap"
@@ -523,35 +621,54 @@ export const PlayLobbyPage: React.FC = () => {
             <h3 className="font-display text-lg font-bold text-white">
               Instant Play Modes <span className="text-xs font-normal text-neutral-400">(Min Stake UGX 1,000)</span>
             </h3>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-neutral-400 mr-1">Table Stake:</span>
-              {[1000, 2000, 5000, 10000, 25000].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  onClick={() => setStakeInput(String(amt))}
-                  className={`rounded-lg border px-2.5 py-1 font-mono-tabular text-xs font-bold cursor-pointer transition-colors ${
-                    stakeUgx === amt
-                      ? 'border-[#FFD76A] bg-[#0B4128] text-[#FFD76A]'
-                      : 'border-white/15 bg-[#04120B] text-neutral-300 hover:border-white/35'
-                  }`}
-                >
-                  UGX {amt.toLocaleString()}
-                </button>
-              ))}
-              <div className="flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 bg-[#04120B] px-2.5 py-1">
-                <span className="text-[11px] font-semibold text-[#FFD76A]">UGX</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={MIN_GAME_STAKE_UGX}
-                  max={MAX_GAME_STAKE_UGX}
-                  step={1}
-                  aria-label="Custom table stake in UGX"
-                  value={stakeInput}
-                  onChange={(e) => setStakeInput(e.target.value)}
-                  className="w-24 bg-transparent font-mono-tabular text-xs font-bold text-white focus:outline-none"
-                />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-lg border border-white/15 bg-[#04120B] p-0.5">
+                <span className="px-2 text-[11px] font-semibold text-neutral-400">Matatu:</span>
+                {([2, 3, 4] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setQuickMatatuSeats(cnt)}
+                    className={`rounded-md px-2 py-1 font-mono-tabular text-[11px] font-bold cursor-pointer transition-colors ${
+                      quickMatatuSeats === cnt
+                        ? 'bg-[#0B4128] text-[#FFD76A] border border-[#FFD76A]/60'
+                        : 'text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    {cnt}P
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-neutral-400 mr-1">Table Stake:</span>
+                {[1000, 2000, 5000, 10000, 25000].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setStakeInput(String(amt))}
+                    className={`rounded-lg border px-2.5 py-1 font-mono-tabular text-xs font-bold cursor-pointer transition-colors ${
+                      stakeUgx === amt
+                        ? 'border-[#FFD76A] bg-[#0B4128] text-[#FFD76A]'
+                        : 'border-white/15 bg-[#04120B] text-neutral-300 hover:border-white/35'
+                    }`}
+                  >
+                    UGX {amt.toLocaleString()}
+                  </button>
+                ))}
+                <div className="flex items-center gap-1 rounded-lg border border-[#D4AF37]/45 bg-[#04120B] px-2.5 py-1">
+                  <span className="text-[11px] font-semibold text-[#FFD76A]">UGX</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={MIN_GAME_STAKE_UGX}
+                    max={MAX_GAME_STAKE_UGX}
+                    step={1}
+                    aria-label="Custom table stake in UGX"
+                    value={stakeInput}
+                    onChange={(e) => setStakeInput(e.target.value)}
+                    className="w-24 bg-transparent font-mono-tabular text-xs font-bold text-white focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -661,7 +778,7 @@ export const PlayLobbyPage: React.FC = () => {
                   onChange={(e) => setGameType(e.target.value as TableGameType)}
                   className="w-full rounded-xl border border-white/15 bg-[#04120B] px-3.5 py-2.5 text-sm text-white focus:border-[#FFD76A] focus:outline-none"
                 >
-                  <option value="matatu">Ugandan Matatu (Cards)</option>
+                  <option value="matatu">Ugandan Matatu (2–4 Players)</option>
                   <option value="ludo">Ludo Master (2–4 Players)</option>
                   <option value="chess">Kampala Chess (1v1)</option>
                   <option value="drafts">Uganda Drafts (1v1)</option>
@@ -787,73 +904,6 @@ export const PlayLobbyPage: React.FC = () => {
             </button>
           </form>
         </div>
-
-        {/* Open Public Tables */}
-        <section className="emerald-card-surface rounded-2xl border border-[#D4AF37]/30 p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
-              <DoorOpen className="h-5 w-5 text-[#FFD76A]" />
-              <span>Open Public Tables</span>
-            </h3>
-            <button
-              type="button"
-              onClick={() => void fetchRooms()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FFD76A] hover:text-white cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {loading ? (
-            <p className="text-xs text-neutral-400 py-4">Loading live tables…</p>
-          ) : rooms.length === 0 ? (
-            <p className="text-xs text-neutral-400 py-4">
-              No public tables waiting right now. Open a custom table or click one of the instant play tiles above.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {rooms.map((r) => (
-                <div
-                  key={r.roomId}
-                  className="rounded-xl border border-white/10 bg-[#04140C] p-4 flex items-center justify-between gap-4"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-white truncate">{r.name}</span>
-                      <span className="text-[11px] font-mono-tabular text-[#FFD76A]">
-                        {r.roomCode}
-                      </span>
-                    </div>
-                    <p className="text-xs text-neutral-400 flex items-center gap-2">
-                      <span className="capitalize">{r.gameType || 'matatu'}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                        {r.playerCount}/{r.maxPlayers}
-                      </span>
-                      <span>·</span>
-                      <span className="font-mono-tabular text-[#FFD76A] font-semibold">
-                        UGX {(r.entryFeeUgx || MIN_GAME_STAKE_UGX).toLocaleString()}
-                      </span>
-                      <span>·</span>
-                      <span className="capitalize">{r.status.replace('_', ' ')}</span>
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleEnterPublicRoom(r)}
-                    className="gold-shimmer-btn rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-                  >
-                    Open Table
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
       </div>
 
       {challengeTarget && (

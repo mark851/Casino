@@ -339,6 +339,18 @@ export class LocalTableEngine {
 
   public handleCommand(payload: Record<string, unknown>): void {
     const type = String(payload.type || '');
+    if (type === 'SET_PLAYER_COUNT') {
+      if (this.status !== 'waiting') return;
+      if (this.opts.gameType !== 'matatu' && this.opts.gameType !== 'ludo') return;
+      const nextCount = Math.max(2, Math.min(4, Math.round(Number(payload.maxPlayers) || 2)));
+      if (nextCount === this.seats.length) return;
+      this.opts.maxPlayers = nextCount;
+      this.botPersonas = {};
+      this.initSeats();
+      this.resetRound(false);
+      return;
+    }
+
     if (type === 'START_GAME') {
       if (typeof payload.entryFeeUgx === 'number' && payload.entryFeeUgx >= 1000) {
         this.opts.entryFeeUgx = Math.round(payload.entryFeeUgx);

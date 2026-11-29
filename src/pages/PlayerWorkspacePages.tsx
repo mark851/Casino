@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  DoorOpen,
   Download,
   History,
   ReceiptText,
@@ -15,11 +16,14 @@ import {
   Smartphone,
   Trophy,
   UserCircle,
+  Users,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import { getStore, notifyStore, subscribeStore } from '../lib/localStore';
 import { useAuth } from '../lib/authContext';
+import { useSocial } from '../lib/socialContext';
+import { saveLocalRoomConfig } from '../lib/roomFallbackService';
 import {
   calculateWithdrawalBreakdown,
   cancelPendingWithdrawal,
@@ -1158,7 +1162,9 @@ export const TransactionsPage: React.FC = () => {
 };
 
 export const NotificationsPage: React.FC = () => {
+  const navigate = useNavigate();
   const { firebaseUser } = useAuth();
+  const { openPublicTables } = useSocial();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -1183,45 +1189,123 @@ export const NotificationsPage: React.FC = () => {
 
   return (
     <PlayerLayout title="Notifications">
-      <div className="max-w-3xl space-y-3">
-        {items.length === 0 ? (
-          <div className="emerald-card-surface rounded-2xl border border-[#D4AF37]/25 p-8 text-center space-y-2">
-            <Bell className="h-8 w-8 text-[#FFD76A] mx-auto" />
-            <p className="text-sm font-semibold text-white">You&apos;re all caught up</p>
-            <p className="text-xs text-neutral-400">
-              KYC updates, tournament pairings, and security notices appear here.
+      <div className="max-w-3xl space-y-5">
+        {/* Open Public Tables Live Notifications */}
+        <div className="emerald-card-surface rounded-2xl border border-[#9CE800]/45 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#9CE800] flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#9CE800] animate-pulse" />
+              <DoorOpen className="h-4 w-4 text-[#FFD76A]" />
+              <span>Open Public Tables ({openPublicTables.length})</span>
             </p>
+            <Link to="/play" className="text-xs font-bold text-[#FFD76A] hover:underline">
+              Open Lobby →
+            </Link>
           </div>
-        ) : (
-          items.map((n) => (
-            <div
-              key={n.notificationId}
-              className={`emerald-card-surface rounded-xl border p-4 flex items-start justify-between gap-4 ${
-                n.read ? 'border-white/10 opacity-75' : 'border-[#D4AF37]/45'
-              }`}
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#FFD76A]" />
-                  <span className="font-bold text-white">{n.title}</span>
-                  <span className="text-neutral-500">·</span>
-                  <span className="text-[#FFD76A] capitalize">{n.category || n.type || 'info'}</span>
-                </div>
-                <p className="text-xs text-neutral-300 leading-relaxed">{n.message}</p>
-              </div>
-              {!n.read && (
-                <button
-                  type="button"
-                  onClick={() => markRead(n.notificationId)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-neutral-200 hover:border-[#FFD76A] hover:text-[#FFD76A] shrink-0 cursor-pointer"
+          {openPublicTables.length === 0 ? (
+            <p className="text-xs text-neutral-400">No open public tables waiting right now.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {openPublicTables.map((t) => (
+                <div
+                  key={t.roomId}
+                  className="rounded-xl border border-white/10 bg-[#04140C] px-4 py-3 flex items-center justify-between gap-3"
                 >
-                  <Check className="h-3 w-3" />
-                  <span>Mark Read</span>
-                </button>
-              )}
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-bold text-white truncate">
+                      {t.name}{' '}
+                      <span className="font-mono-tabular text-xs text-[#FFD76A]">({t.roomCode})</span>
+                    </p>
+                    <p className="text-xs text-neutral-300 flex items-center gap-2">
+                      <span className="capitalize">{t.gameType || 'matatu'}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3 w-3 text-[#9CE800]" />
+                        {t.playerCount}/{t.maxPlayers}
+                      </span>
+                      <span>·</span>
+                      <span className="font-mono-tabular text-[#FFD76A] font-semibold">
+                        UGX {(t.entryFeeUgx || MIN_GAME_STAKE_UGX).toLocaleString()}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!firebaseUser) return;
+                      const existing = getStore().rooms[t.roomId];
+                      await saveLocalRoomConfig({
+                        roomId: t.roomId,
+                        roomCode: t.roomCode,
+                        name: t.name,
+                        hostUid: t.hostUid,
+                        hostName: t.hostName,
+                        isPrivate: t.isPrivate,
+                        gameType: t.gameType || 'matatu',
+                        mode: t.mode,
+                        maxPlayers: t.maxPlayers,
+                        entryFeeUgx: t.entryFeeUgx || MIN_GAME_STAKE_UGX,
+                        playerUids: [
+                          ...(existing?.playerUids || [t.hostUid]),
+                          firebaseUser.uid,
+                        ].filter((v, i, arr) => arr.indexOf(v) === i),
+                        aiSeats: existing?.aiSeats || [],
+                        status: t.status || 'waiting',
+                        createdAt: t.createdAt || Date.now(),
+                        updatedAt: Date.now(),
+                      });
+                      navigate(`/game/${t.roomId}`);
+                    }}
+                    className="gold-shimmer-btn rounded-full px-4 py-1.5 text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Open Table
+                  </button>
+                </div>
+              ))}
             </div>
-          ))
-        )}
+          )}
+        </div>
+
+        <div className="space-y-3">
+          {items.length === 0 ? (
+            <div className="emerald-card-surface rounded-2xl border border-[#D4AF37]/25 p-8 text-center space-y-2">
+              <Bell className="h-8 w-8 text-[#FFD76A] mx-auto" />
+              <p className="text-sm font-semibold text-white">You&apos;re all caught up</p>
+              <p className="text-xs text-neutral-400">
+                KYC updates, tournament pairings, and security notices appear here.
+              </p>
+            </div>
+          ) : (
+            items.map((n) => (
+              <div
+                key={n.notificationId}
+                className={`emerald-card-surface rounded-xl border p-4 flex items-start justify-between gap-4 ${
+                  n.read ? 'border-white/10 opacity-75' : 'border-[#D4AF37]/45'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#FFD76A]" />
+                    <span className="font-bold text-white">{n.title}</span>
+                    <span className="text-neutral-500">·</span>
+                    <span className="text-[#FFD76A] capitalize">{n.category || n.type || 'info'}</span>
+                  </div>
+                  <p className="text-xs text-neutral-300 leading-relaxed">{n.message}</p>
+                </div>
+                {!n.read && (
+                  <button
+                    type="button"
+                    onClick={() => markRead(n.notificationId)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-medium text-neutral-200 hover:border-[#FFD76A] hover:text-[#FFD76A] shrink-0 cursor-pointer"
+                  >
+                    <Check className="h-3 w-3" />
+                    <span>Mark Read</span>
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </PlayerLayout>
   );
