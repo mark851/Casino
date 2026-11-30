@@ -4,25 +4,10 @@ import { PlayingCard, type CardDeckVariant } from './PlayingCard';
 import { ThreeMatatuTable } from './three/ThreeMatatuTable';
 import { useGameFullscreen } from '../hooks/useGameFullscreen';
 import { SUIT_LABELS, SUIT_SYMBOLS } from '../shared/matatuRules';
-import { soundFx, type SoundEffectId } from '../utils/sound';
+import { FUNNY_SOUND_CLIPS, soundFx } from '../utils/sound';
 import tileMatatuRoyaleImg from '../assets/images/tile_matatu_royale_1794598741250.jpg';
 import tileMatatuBlitzImg from '../assets/images/tile_matatu_blitz_1794598742191.jpg';
 import type { PlayingCard as PlayingCardType, SanitizedGameState } from '../shared/types';
-
-const FUNNY_MATATU_SOUNDS: Array<{ id: SoundEffectId; label: string }> = [
-  { id: 'tiktok-vine-boom', label: '💀 Vine Boom' },
-  { id: 'tiktok-bruh', label: '😤 Bruh' },
-  { id: 'tiktok-emotional', label: '💥 Emotional Damage' },
-  { id: 'tiktok-bonk', label: '🔨 Bonk!' },
-  { id: 'tiktok-heheheha', label: '😂 Heheheha' },
-  { id: 'tiktok-why-running', label: '🏃 Why Running?' },
-  { id: 'tiktok-oh-no', label: '😱 Oh No!' },
-  { id: 'tiktok-cut-g', label: '✂️ Cut G!' },
-  { id: 'tiktok-airhorn', label: '🚨 Airhorn' },
-  { id: 'tiktok-metal-pipe', label: '🪴 Metal Pipe' },
-  { id: 'tiktok-violin', label: '🎻 Sad Violin' },
-  { id: 'tiktok-fart', label: '💨 Fart Reverb' },
-];
 
 interface MatatuTableViewProps {
   gameState: SanitizedGameState;
@@ -266,11 +251,14 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
               <Volume2 className="h-3.5 w-3.5" />
               <span>TikTok SFX:</span>
             </span>
-            {FUNNY_MATATU_SOUNDS.map((item) => (
+            {FUNNY_SOUND_CLIPS.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => soundFx.play(item.id)}
+                onClick={() => {
+                  if (soundFx.isMuted()) soundFx.setMuted(false);
+                  soundFx.play(item.id);
+                }}
                 className="rounded-lg border border-[#8D5224]/55 bg-[#2A1407] px-2.5 py-1 text-[11px] font-bold text-amber-100 hover:border-[#FFD76A] hover:bg-[#42200B] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 {item.label}

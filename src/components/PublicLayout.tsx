@@ -16,16 +16,17 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { BrandMark } from './BrandMark';
+import { GlobalSoundToggle } from './GlobalSoundToggle';
 
 const NAV_LINKS = [
   { to: '/', label: 'Home', showHomeIcon: true },
+  { to: '/rooms', label: 'Public Rooms' },
   { to: '/play', label: 'Play' },
   { to: '/tournaments', label: 'Tournaments' },
   { to: '/how-to-play', label: 'How to Play' },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/wallet', label: 'Wallet' },
   { to: '/support', label: 'Support' },
-  { to: '/contact', label: 'Contact' },
 ];
 
 export const PublicLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -79,8 +80,9 @@ export const PublicLayout: React.FC<{ children: React.ReactNode }> = ({ children
             ))}
           </nav>
 
-          {/* Zone 3: Auth & Primary Action */}
+          {/* Zone 3: Sound & Auth Actions */}
           <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+            <GlobalSoundToggle variant="compact" />
             {firebaseUser ? (
               <>
                 <Link
@@ -119,15 +121,18 @@ export const PublicLayout: React.FC<{ children: React.ReactNode }> = ({ children
             )}
           </div>
 
-          {/* Mobile Drawer Trigger */}
-          <button
-            type="button"
-            onClick={() => setMobileOpen((o) => !o)}
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4AF37]/40 bg-[#041C11] text-[#FFD76A] cursor-pointer"
-          >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          {/* Mobile Sound & Drawer Trigger */}
+          <div className="lg:hidden flex items-center gap-2">
+            <GlobalSoundToggle variant="compact" />
+            <button
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4AF37]/40 bg-[#041C11] text-[#FFD76A] cursor-pointer"
+            >
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Drawer */}

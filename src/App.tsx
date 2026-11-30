@@ -32,6 +32,7 @@ import {
   WalletPage,
 } from './pages/PlayerWorkspacePages';
 import { PlayLobbyPage } from './pages/PlayLobbyPage';
+import { PublicRoomsPage } from './pages/PublicRoomsPage';
 import { TournamentsPage } from './pages/TournamentsPage';
 import { GameTablePage } from './pages/GameTablePage';
 import { FriendsPage } from './pages/FriendsPage';
@@ -199,16 +200,7 @@ export default function App() {
                 </RequirePlayerAuth>
               }
             />
-            <Route
-              path="/rooms"
-              element={
-                <RequirePlayerAuth>
-                  <RequireApprovedKyc>
-                    <PlayLobbyPage />
-                  </RequireApprovedKyc>
-                </RequirePlayerAuth>
-              }
-            />
+            <Route path="/rooms" element={<PublicRoomsPage />} />
             <Route path="/tournaments" element={<TournamentsPage />} />
             <Route
               path="/game/:roomId"

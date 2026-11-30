@@ -84,6 +84,21 @@ const SOUND_MP3_FILES: Partial<Record<SoundEffectId, { file: string; volume?: nu
   'matatu-lose': { file: 'sad-violin.mp3', volume: 0.82 },
 };
 
+export const FUNNY_SOUND_CLIPS: Array<{ id: SoundEffectId; label: string }> = [
+  { id: 'tiktok-vine-boom', label: '💀 Vine Boom' },
+  { id: 'tiktok-bruh', label: '😤 Bruh' },
+  { id: 'tiktok-emotional', label: '💥 Emotional Damage' },
+  { id: 'tiktok-bonk', label: '🔨 Bonk!' },
+  { id: 'tiktok-heheheha', label: '😂 Heheheha' },
+  { id: 'tiktok-why-running', label: '🏃 Why Running?' },
+  { id: 'tiktok-oh-no', label: '😱 Oh No!' },
+  { id: 'tiktok-cut-g', label: '✂️ Cut G!' },
+  { id: 'tiktok-airhorn', label: '🚨 Airhorn' },
+  { id: 'tiktok-metal-pipe', label: '🪴 Metal Pipe' },
+  { id: 'tiktok-violin', label: '🎻 Sad Violin' },
+  { id: 'tiktok-fart', label: '💨 Fart Reverb' },
+];
+
 class SoundEffectsManager {
   private muted = false;
   private ctx: AudioContext | null = null;
@@ -158,10 +173,15 @@ class SoundEffectsManager {
     return this.ctx;
   }
 
-  private resolveSoundUrl(file: string): string {
-    const base = typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : '/';
+  private resolveSoundUrls(file: string): string[] {
+    const base =
+      typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+        ? import.meta.env.BASE_URL
+        : '/';
     const cleanBase = base.endsWith('/') ? base : `${base}/`;
-    return `${cleanBase}sounds/${file}`;
+    const primary = `${cleanBase}sounds/${file}`;
+    const relative = `./sounds/${file}`;
+    return primary === relative ? [primary] : [primary, relative];
   }
 
   private async loadAndDecode(file: string): Promise<AudioBuffer | null> {
@@ -174,13 +194,20 @@ class SoundEffectsManager {
 
     this.loadingFiles.add(file);
     try {
-      const res = await fetch(this.resolveSoundUrl(file));
-      if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
-      const buffer = await ctx.decodeAudioData(arr);
-      this.decodedCache.set(file, buffer);
-      return buffer;
-    } catch {
+      for (const url of this.resolveSoundUrls(file)) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const ctype = (res.headers.get('content-type') || '').toLowerCase();
+          if (ctype.includes('text/html')) continue;
+          const arr = await res.arrayBuffer();
+          const buffer = await ctx.decodeAudioData(arr);
+          this.decodedCache.set(file, buffer);
+          return buffer;
+        } catch {
+          // Try next candidate URL
+        }
+      }
       return null;
     } finally {
       this.loadingFiles.delete(file);
@@ -235,7 +262,8 @@ class SoundEffectsManager {
     // Immediate HTMLAudio playback while decoding buffer for future instant hits
     void this.loadAndDecode(file);
     if (typeof Audio !== 'undefined') {
-      const audio = new Audio(this.resolveSoundUrl(file));
+      const urls = this.resolveSoundUrls(file);
+      const audio = new Audio(urls[0]);
       audio.volume = Math.min(1, Math.max(0.05, volume));
       this.activeClipStopper = () => {
         try {
@@ -243,6 +271,12 @@ class SoundEffectsManager {
           audio.currentTime = 0;
         } catch {
           // Ignore
+        }
+      };
+      audio.onerror = () => {
+        if (urls[1] && audio.src !== urls[1]) {
+          audio.src = urls[1];
+          void audio.play().catch(() => {});
         }
       };
       audio.onended = () => {

@@ -17,6 +17,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Volume2,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { useSocial } from '../lib/socialContext';
@@ -32,10 +33,12 @@ import {
   MAX_GAME_STAKE_UGX,
   MIN_GAME_STAKE_UGX,
 } from '../lib/walletService';
+import { GlobalSoundToggle } from '../components/GlobalSoundToggle';
 import { LudoMaster } from '../components/LudoMaster';
 import { LobbyLiveChat } from '../components/LobbyLiveChat';
 import { PlayerLayout } from '../components/PlayerLayout';
 import { SendPlayInviteModal } from '../components/LiveSocialOverlay';
+import { FUNNY_SOUND_CLIPS, soundFx } from '../utils/sound';
 import kampalaLoungeBg from '../assets/images/kampala_lounge_table_1794421557424.jpg';
 import tileMatatuRoyaleImg from '../assets/images/tile_matatu_royale_1794598741250.jpg';
 import tileMatatuBlitzImg from '../assets/images/tile_matatu_blitz_1794598742191.jpg';
@@ -425,6 +428,32 @@ export const PlayLobbyPage: React.FC = () => {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Lobby TikTok Funny Sounds & Audio Toggle */}
+        <section className="emerald-card-surface rounded-2xl border border-[#D4AF37]/30 px-5 py-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+              <Volume2 className="h-4 w-4 text-[#FFD76A]" />
+              <span>Arena Sounds &amp; TikTok Reactions</span>
+            </h3>
+            <GlobalSoundToggle variant="pill" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FUNNY_SOUND_CLIPS.map((clip) => (
+              <button
+                key={clip.id}
+                type="button"
+                onClick={() => {
+                  if (soundFx.isMuted()) soundFx.setMuted(false);
+                  soundFx.play(clip.id);
+                }}
+                className="rounded-lg border border-[#D4AF37]/35 bg-[#04140C] px-2.5 py-1.5 text-[11px] font-bold text-neutral-100 hover:border-[#FFD76A] hover:bg-[#082A1A] active:scale-95 transition-all cursor-pointer"
+              >
+                {clip.label}
+              </button>
+            ))}
+          </div>
         </section>
 
         {/* Live Online & Offline Players Directory Strip */}

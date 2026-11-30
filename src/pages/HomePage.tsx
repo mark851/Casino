@@ -26,6 +26,7 @@ import { getStore, subscribeStore } from '../lib/localStore';
 import { isPresenceOnline } from '../lib/socialService';
 import { HeroCenterpiece } from '../components/HeroCenterpiece';
 import { PlayingCard } from '../components/PlayingCard';
+import { PublicRoomsAndSoundsBoard } from '../components/PublicRoomsAndSoundsBoard';
 import heroTableBg from '../assets/images/hero_matatu_table_1794421555126.jpg';
 import crownCrestImg from '../assets/images/matatu_crown_crest_1794421555026.jpg';
 import kampalaPlayersImg from '../assets/images/kampala_players_showcase_1794598743984.jpg';
@@ -286,6 +287,13 @@ export const HomePage: React.FC = () => {
                 >
                   <span>PLAY NOW</span>
                   <ChevronRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/rooms"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#9CE800]/55 bg-[#062C19]/90 px-5 py-3.5 text-xs sm:text-sm font-bold text-[#9CE800] hover:bg-[#0B4528] transition-colors whitespace-nowrap"
+                >
+                  <Gamepad2 className="h-4 w-4" />
+                  <span>Public Rooms ({liveStats.activeRooms})</span>
                 </Link>
                 <Link
                   to="/tournaments"
@@ -549,6 +557,11 @@ export const HomePage: React.FC = () => {
             <p className="text-[11px] text-neutral-300 mt-0.5">We&apos;re Always Here</p>
           </Link>
         </div>
+      </section>
+
+      {/* 2B. Available Public Game Rooms & Live Soundboard */}
+      <section className="mx-auto max-w-[1400px] px-4 sm:px-8 pb-6">
+        <PublicRoomsAndSoundsBoard compact />
       </section>
 
       {/* 3. Rich Bespoke Arena Game Tiles Gallery */}
