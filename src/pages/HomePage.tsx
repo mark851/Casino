@@ -22,11 +22,12 @@ import {
   Swords,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
-import { getStore, subscribeStore } from '../lib/localStore';
+import { getStore, listPublicRoomsFromStore, subscribeStore } from '../lib/localStore';
 import { isPresenceOnline } from '../lib/socialService';
 import { HeroCenterpiece } from '../components/HeroCenterpiece';
 import { PlayingCard } from '../components/PlayingCard';
 import { PublicRoomsAndSoundsBoard } from '../components/PublicRoomsAndSoundsBoard';
+import type { PlayerProfile, PublicRoomSummary } from '../shared/types';
 import heroTableBg from '../assets/images/hero_matatu_table_1794421555126.jpg';
 import crownCrestImg from '../assets/images/matatu_crown_crest_1794421555026.jpg';
 import kampalaPlayersImg from '../assets/images/kampala_players_showcase_1794598743984.jpg';
@@ -40,7 +41,6 @@ import tileUgandaDraftsImg from '../assets/images/tile_uganda_drafts_17945987433
 import tileArenaCupImg from '../assets/images/tile_arena_cup_1794588653136.jpg';
 import tileChessGmImg from '../assets/images/tile_chess_grandmaster_1794588653351.jpg';
 import tileLudoMasterImg from '../assets/images/classic_ludo_master_1794665262485.jpg';
-import type { PlayerProfile } from '../shared/types';
 
 interface PublicEngineStats {
   onlinePlayers: number;
@@ -128,6 +128,7 @@ export const HomePage: React.FC = () => {
   const [resetMessage, setResetMessage] = useState('');
 
   const [topPlayers, setTopPlayers] = useState<PlayerProfile[]>([]);
+  const [publicRoomsPreview, setPublicRoomsPreview] = useState<PublicRoomSummary[]>([]);
   const [totalRegistered, setTotalRegistered] = useState(0);
   const [totalWins, setTotalWins] = useState(0);
   const [liveStats, setLiveStats] = useState<PublicEngineStats>({
@@ -143,6 +144,7 @@ export const HomePage: React.FC = () => {
         (a, b) => (b.gamesWon || 0) - (a.gamesWon || 0) || (b.winRate || 0) - (a.winRate || 0)
       );
       setTopPlayers(list.slice(0, 4));
+      setPublicRoomsPreview(listPublicRoomsFromStore().slice(0, 4));
       setTotalRegistered(list.length);
       setTotalWins(list.reduce((sum, p) => sum + (p.gamesWon || 0), 0));
 
@@ -303,6 +305,44 @@ export const HomePage: React.FC = () => {
                   <span>Daily Cups</span>
                 </Link>
               </div>
+
+              {/* Above-the-fold Available Public Game Rooms Quick Strip */}
+              {publicRoomsPreview.length > 0 && (
+                <div className="rounded-xl border border-[#9CE800]/40 bg-[#04180E]/85 p-3 space-y-2 text-left max-w-xl mx-auto lg:mx-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#9CE800]">
+                      <span className="h-2 w-2 rounded-full bg-[#9CE800] animate-pulse" />
+                      <span>Available Public Game Rooms ({liveStats.activeRooms} Live)</span>
+                    </span>
+                    <a
+                      href="#public-rooms"
+                      className="text-[11px] font-bold text-[#FFD76A] hover:underline whitespace-nowrap"
+                    >
+                      View All &amp; Sounds ↓
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {publicRoomsPreview.slice(0, 2).map((room) => (
+                      <Link
+                        key={room.roomId}
+                        to={firebaseUser && isApprovedPlayer ? `/game/${room.roomId}` : '/rooms'}
+                        className="rounded-lg border border-[#D4AF37]/30 bg-[#062415] px-2.5 py-2 flex items-center justify-between gap-2 hover:border-[#FFD76A] transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">{room.name}</p>
+                          <p className="text-[10px] font-mono-tabular text-neutral-300 truncate">
+                            {room.gameType.toUpperCase()} · {room.playerCount}/{room.maxPlayers} · UGX{' '}
+                            {(room.entryFeeUgx || 1000).toLocaleString()}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-[#D4AF37] px-2 py-0.5 text-[10px] font-extrabold text-[#050806] shrink-0">
+                          Open
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Trust Markers */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-[11px] sm:text-xs text-neutral-200 max-w-xl mx-auto lg:mx-0">
@@ -492,7 +532,12 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 2. Five-Column Platform Feature Strip */}
+      {/* 2. Available Public Game Rooms & Live Soundboard (Right Below Hero) */}
+      <section id="public-rooms" className="mx-auto max-w-[1400px] px-4 sm:px-8 pt-6 pb-2">
+        <PublicRoomsAndSoundsBoard compact />
+      </section>
+
+      {/* 2B. Five-Column Platform Feature Strip */}
       <section className="mx-auto max-w-[1400px] px-4 sm:px-8 py-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           <Link
@@ -557,11 +602,6 @@ export const HomePage: React.FC = () => {
             <p className="text-[11px] text-neutral-300 mt-0.5">We&apos;re Always Here</p>
           </Link>
         </div>
-      </section>
-
-      {/* 2B. Available Public Game Rooms & Live Soundboard */}
-      <section className="mx-auto max-w-[1400px] px-4 sm:px-8 pb-6">
-        <PublicRoomsAndSoundsBoard compact />
       </section>
 
       {/* 3. Rich Bespoke Arena Game Tiles Gallery */}

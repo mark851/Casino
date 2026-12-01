@@ -51,15 +51,11 @@ export const PlayerDashboardPage: React.FC = () => {
         .slice(0, 5);
       setRecentGames(history);
 
-      if (isApprovedPlayer) {
-        setRooms(listPublicRoomsFromStore());
-      } else {
-        setRooms([]);
-      }
+      setRooms(listPublicRoomsFromStore());
     };
     sync();
     return subscribeStore(sync);
-  }, [firebaseUser, isApprovedPlayer]);
+  }, [firebaseUser]);
 
   const kycStatus = userDoc?.kycStatus || 'Not Submitted';
   const displayName = userDoc?.fullName || firebaseUser?.displayName || 'Player';
@@ -183,6 +179,141 @@ export const PlayerDashboardPage: React.FC = () => {
           </div>
         )}
 
+        {/* Separate UGX Wallet Card + Available Game Rooms (Right Up Top) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 emerald-card-surface rounded-2xl border border-[#D4AF37]/30 p-6 space-y-4 shadow-[0_14px_30px_rgba(0,0,0,0.65)]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5 text-[#FFD76A]">
+                <div className="h-9 w-9 rounded-full border border-[#D4AF37]/40 bg-[#063B24] flex items-center justify-center">
+                  <Wallet className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-lg font-bold text-white leading-tight">
+                    UGX Wallet
+                  </h3>
+                  <p className="text-[11px] text-emerald-300 font-medium">
+                    MTN &amp; Airtel Mobile Money
+                  </p>
+                </div>
+              </div>
+              <Link to="/wallet" className="text-xs font-semibold text-[#FFD76A] hover:underline">
+                Manage Wallet
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/10 bg-[#020A06] px-4 py-3.5">
+                <p className="text-[11px] text-neutral-400">Available Balance</p>
+                <p className="text-xl font-bold font-mono-tabular text-white mt-0.5">
+                  UGX {(wallet?.availableBalance ?? 0).toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#020A06] px-4 py-3.5">
+                <p className="text-[11px] text-neutral-400">Pending Withdrawals</p>
+                <p className="text-xl font-bold font-mono-tabular text-[#FFD76A] mt-0.5">
+                  UGX {(wallet?.pendingBalance ?? 0).toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Link
+                to="/wallet?tab=deposit"
+                className="gold-shimmer-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
+              >
+                <ArrowDownLeft className="h-3.5 w-3.5" />
+                <span>Deposit</span>
+              </Link>
+              <Link
+                to="/wallet?tab=withdraw"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#063B24]/80 px-4 py-2 text-xs font-semibold text-[#FFD76A] hover:bg-[#094D30]"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                <span>Withdraw</span>
+              </Link>
+              <Link
+                to="/transactions"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#03130B]/80 px-4 py-2 text-xs font-medium text-neutral-200 hover:border-[#D4AF37]/40 hover:text-white"
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>History</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 emerald-card-surface rounded-2xl border-2 border-[#9CE800]/40 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#9CE800] animate-pulse shrink-0" />
+                <Users className="h-4 w-4 text-[#D4AF37]" />
+                <h3 className="font-display text-lg font-bold text-white">Available Public Game Rooms</h3>
+                <span className="rounded-full bg-[#9CE800] px-2 py-0.5 font-mono-tabular text-[10px] font-extrabold text-black">
+                  {rooms.length} Live
+                </span>
+              </div>
+              <Link to="/rooms" className="text-xs font-semibold text-[#FFD76A] hover:underline inline-flex items-center gap-1 shrink-0">
+                <span>Browse All</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+
+            {rooms.length === 0 ? (
+              <div className="rounded-xl border border-white/10 bg-[#03130B]/80 p-5 text-sm text-neutral-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <span>No open public tables right now. Host a new table or practice against contenders.</span>
+                <Link
+                  to="/play"
+                  className="gold-shimmer-btn rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 text-center"
+                >
+                  Open Lobby
+                </Link>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/10">
+                {rooms.slice(0, 5).map((r) => (
+                  <div key={r.roomId} className="py-3 flex items-center justify-between gap-4 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">{r.name}</p>
+                      <div className="flex flex-wrap items-center gap-2.5 mt-1">
+                        <span className="text-xs font-medium text-[#FFE999]">
+                          {r.gameType === 'chess'
+                            ? 'Chess'
+                            : r.gameType === 'drafts'
+                            ? 'Drafts'
+                            : r.gameType === 'ludo'
+                            ? 'Ludo Master'
+                            : 'Matatu'}
+                        </span>
+                        <span className="text-xs text-neutral-400 truncate">Host: {r.hostName}</span>
+                        <span className="font-mono-tabular text-xs font-bold text-[#9CE800]">
+                          UGX {(r.entryFeeUgx || 1000).toLocaleString()}
+                        </span>
+                        <div className="flex items-center gap-1" title={`${r.playerCount} of ${r.maxPlayers} seats filled`}>
+                          {Array.from({ length: r.maxPlayers }).map((_, idx) => (
+                            <span
+                              key={idx}
+                              className={`h-2.5 w-2.5 rounded-full border ${
+                                idx < r.playerCount
+                                  ? 'bg-[#FFD76A] border-[#FFD76A]'
+                                  : 'bg-transparent border-white/30'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      to={isApprovedPlayer ? `/game/${r.roomId}` : '/verification-status'}
+                      className="rounded-full border border-[#D4AF37]/50 bg-[#063B24] px-4 py-1.5 text-xs font-semibold text-[#FFD76A] hover:bg-[#094D30] shrink-0 whitespace-nowrap"
+                    >
+                      {isApprovedPlayer ? 'Join Table' : 'Verify to Join'}
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Match & Arena Stats Grid */}
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -248,138 +379,6 @@ export const PlayerDashboardPage: React.FC = () => {
             </div>
           </div>
         </section>
-
-        {/* Separate UGX Wallet Card + Available Game Rooms */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 emerald-card-surface rounded-2xl border border-[#D4AF37]/30 p-6 space-y-4 shadow-[0_14px_30px_rgba(0,0,0,0.65)]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-[#FFD76A]">
-                <div className="h-9 w-9 rounded-full border border-[#D4AF37]/40 bg-[#063B24] flex items-center justify-center">
-                  <Wallet className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="font-display text-lg font-bold text-white leading-tight">
-                    UGX Wallet
-                  </h3>
-                  <p className="text-[11px] text-emerald-300 font-medium">
-                    MTN &amp; Airtel Mobile Money
-                  </p>
-                </div>
-              </div>
-              <Link to="/wallet" className="text-xs font-semibold text-[#FFD76A] hover:underline">
-                Manage Wallet
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/10 bg-[#020A06] px-4 py-3.5">
-                <p className="text-[11px] text-neutral-400">Available Balance</p>
-                <p className="text-xl font-bold font-mono-tabular text-white mt-0.5">
-                  UGX {(wallet?.availableBalance ?? 0).toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-[#020A06] px-4 py-3.5">
-                <p className="text-[11px] text-neutral-400">Pending Withdrawals</p>
-                <p className="text-xl font-bold font-mono-tabular text-[#FFD76A] mt-0.5">
-                  UGX {(wallet?.pendingBalance ?? 0).toLocaleString()}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <Link
-                to="/wallet?tab=deposit"
-                className="gold-shimmer-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold"
-              >
-                <ArrowDownLeft className="h-3.5 w-3.5" />
-                <span>Deposit</span>
-              </Link>
-              <Link
-                to="/wallet?tab=withdraw"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#063B24]/80 px-4 py-2 text-xs font-semibold text-[#FFD76A] hover:bg-[#094D30]"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5" />
-                <span>Withdraw</span>
-              </Link>
-              <Link
-                to="/transactions"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#03130B]/80 px-4 py-2 text-xs font-medium text-neutral-200 hover:border-[#D4AF37]/40 hover:text-white"
-              >
-                <History className="h-3.5 w-3.5" />
-                <span>History</span>
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 emerald-card-surface rounded-2xl border border-[#D4AF37]/25 p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#D4AF37]" />
-                <h3 className="font-display text-lg font-bold text-white">Available Public Game Rooms</h3>
-              </div>
-              <Link to="/rooms" className="text-xs font-semibold text-[#FFD76A] hover:underline inline-flex items-center gap-1">
-                <span>Browse All</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
-            </div>
-
-            {!isApprovedPlayer ? (
-              <div className="rounded-xl border border-white/10 bg-[#03130B]/80 p-5 text-sm text-neutral-400">
-                Available multiplayer tables unlock automatically once your identity verification is approved.
-              </div>
-            ) : rooms.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-[#03130B]/80 p-5 text-sm text-neutral-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <span>No open public tables right now. Host a new table or practice against contenders.</span>
-                <Link
-                  to="/play"
-                  className="gold-shimmer-btn rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 text-center"
-                >
-                  Open Lobby
-                </Link>
-              </div>
-            ) : (
-              <div className="divide-y divide-white/10">
-                {rooms.slice(0, 4).map((r) => (
-                  <div key={r.roomId} className="py-3 flex items-center justify-between gap-4 text-sm">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-white truncate">{r.name}</p>
-                      <div className="flex items-center gap-3 mt-1">
-                        <span className="text-xs font-medium text-[#FFE999]">
-                          {r.gameType === 'chess'
-                            ? 'Chess'
-                            : r.gameType === 'drafts'
-                            ? 'Drafts'
-                            : r.gameType === 'ludo'
-                            ? 'Ludo Master'
-                            : 'Matatu'}
-                        </span>
-                        <span className="text-xs text-neutral-400 truncate">Host: {r.hostName}</span>
-                        <div className="flex items-center gap-1" title={`${r.playerCount} of ${r.maxPlayers} seats filled`}>
-                          {Array.from({ length: r.maxPlayers }).map((_, idx) => (
-                            <span
-                              key={idx}
-                              className={`h-2.5 w-2.5 rounded-full border ${
-                                idx < r.playerCount
-                                  ? 'bg-[#FFD76A] border-[#FFD76A]'
-                                  : 'bg-transparent border-white/30'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <Link
-                      to={`/game/${r.roomId}`}
-                      className="rounded-full border border-[#D4AF37]/50 bg-[#063B24] px-4 py-1.5 text-xs font-semibold text-[#FFD76A] hover:bg-[#094D30] shrink-0"
-                    >
-                      Join Table
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
 
         {/* Recent Game History & Notifications */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

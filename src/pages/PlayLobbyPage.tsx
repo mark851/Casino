@@ -405,6 +405,8 @@ export const PlayLobbyPage: React.FC = () => {
                     <p className="text-xs text-neutral-300 flex flex-wrap items-center gap-1.5">
                       <span className="capitalize font-medium">{r.gameType || 'matatu'}</span>
                       <span>·</span>
+                      <span className="truncate max-w-[110px]">Host: {r.hostName}</span>
+                      <span>·</span>
                       <span className="inline-flex items-center gap-1">
                         <Users className="h-3 w-3 text-[#9CE800]" />
                         {r.playerCount}/{r.maxPlayers}

@@ -109,7 +109,7 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [, setStoreTick] = useState(0);
+  const [storeTick, setStoreTick] = useState(0);
   const [unreadSenders, setUnreadSenders] = useState<Record<string, number>>({});
   const [typingByPairId, setTypingByPairId] = useState<Record<string, TypingIndicatorUser[]>>({});
   const [activeChatUid, setActiveChatUidState] = useState<string | null>(null);
@@ -316,7 +316,7 @@ export const SocialProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const openPublicTables = useMemo(
     () => listPublicRoomsFromStore(),
-    [store.rooms]
+    [storeTick]
   );
 
   const refreshSocial = useCallback(async () => {
