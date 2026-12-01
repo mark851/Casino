@@ -27,10 +27,11 @@ export const DEFAULT_MATATU_RULES: MatatuRulesConfig = {
   aceWildOnAnyCard: true,
   threeDrawPenalty: false,
   allowFinishOnSpecialCard: false,
+  jokersEnabled: true,
   turnTimeoutSeconds: 30,
 };
 
-export function createShuffledDeck(): PlayingCard[] {
+export function createShuffledDeck(includeJokers = true): PlayingCard[] {
   const deck: PlayingCard[] = [];
   for (const suit of SUITS) {
     for (const rank of RANKS) {
@@ -40,6 +41,10 @@ export function createShuffledDeck(): PlayingCard[] {
         suit,
       });
     }
+  }
+  if (includeJokers) {
+    deck.push({ id: 'JOKER_hearts', rank: 'JOKER', suit: 'hearts' });
+    deck.push({ id: 'JOKER_spades', rank: 'JOKER', suit: 'spades' });
   }
   for (let i = deck.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -52,6 +57,7 @@ export function createShuffledDeck(): PlayingCard[] {
 
 export function isSpecialMatatuRank(rank: Rank, rules: MatatuRulesConfig): boolean {
   if (rank === '2' || rank === 'A') return true;
+  if (rank === 'JOKER' && rules.jokersEnabled !== false) return true;
   if (rank === 'J' && rules.jackSkipsTurn) return true;
   if (rank === 'K' && rules.kingReversesDirection) return true;
   if (rank === '8' && rules.eightPlaysAgain) return true;
@@ -65,7 +71,8 @@ export function isCardPlayable(
   activeSuit: Suit,
   pendingDrawCount: number,
   rules: MatatuRulesConfig,
-  handSize?: number
+  handSize?: number,
+  displayCard?: PlayingCard | null
 ): boolean {
   if (!topCard) return true;
 
@@ -78,13 +85,24 @@ export function isCardPlayable(
   }
 
   if (pendingDrawCount > 0) {
-    if (rules.sevenOfDiamondsCutter && card.rank === '7' && card.suit === 'diamonds') {
+    if (
+      rules.sevenOfDiamondsCutter &&
+      card.rank === '7' &&
+      (card.suit === 'diamonds' || (displayCard && card.suit === displayCard.suit))
+    ) {
+      return true;
+    }
+    if (rules.jokersEnabled !== false && card.rank === 'JOKER') {
       return true;
     }
     if (rules.allowStackingTwos && card.rank === '2') {
       return true;
     }
     return false;
+  }
+
+  if (rules.jokersEnabled !== false && card.rank === 'JOKER') {
+    return true;
   }
 
   if (rules.aceWildOnAnyCard && card.rank === 'A') {

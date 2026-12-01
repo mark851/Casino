@@ -4,6 +4,7 @@ import {
   DEFAULT_MATATU_RULES,
   isCardPlayable,
   SUIT_LABELS,
+  SUIT_SYMBOLS,
 } from '../shared/matatuRules';
 import {
   applyLudoMove,
@@ -90,6 +91,7 @@ export class LocalTableEngine {
   private handsByUid: Record<string, PlayingCard[]> = {};
   private activeSuit: Suit = 'spades';
   private pendingDrawCount = 0;
+  private pendingCutCard: PlayingCard | null = null;
 
   // Sub-game states
   private ludoInternal: InternalLudoState | null = null;
@@ -240,7 +242,7 @@ export class LocalTableEngine {
         ? 'Uganda Drafts started — Red moves first!'
         : 'Preview Mode — lock UGX stake to begin Uganda Drafts.';
     } else {
-      const deck = createShuffledDeck();
+      const deck = createShuffledDeck(this.rules.jokersEnabled !== false);
       this.handsByUid = {};
       const handSize = this.rules.initialHandSize || 7;
       for (const seat of this.seats) {
@@ -248,12 +250,16 @@ export class LocalTableEngine {
         seat.cardCount = handSize;
         seat.calledLastCard = false;
       }
-      const starter = deck.pop()!;
+      const starterIdx = deck.findIndex((c) => c.rank !== 'JOKER');
+      const starter =
+        starterIdx >= 0 ? deck.splice(starterIdx, 1)[0] : deck.pop()!;
+      const cutIdx = deck.findIndex((c) => c.rank !== 'JOKER');
+      this.pendingCutCard = cutIdx >= 0 ? deck.splice(cutIdx, 1)[0] : null;
       this.discardPile = [starter];
       this.drawPile = deck;
       this.activeSuit = starter.suit;
       this.lastActionText = startNow
-        ? `Cards dealt! Opening card: ${starter.rank} of ${SUIT_LABELS[starter.suit]}.`
+        ? `Cards dealt! Display card: ${this.pendingCutCard ? `${this.pendingCutCard.rank}${SUIT_SYMBOLS[this.pendingCutCard.suit]}` : 'K♦'}.`
         : 'Preview Mode — lock UGX stake to deal cards.';
     }
 
@@ -323,7 +329,8 @@ export class LocalTableEngine {
       yourHand: myHand,
       activeSuit: this.activeSuit,
       pendingDrawCount: this.pendingDrawCount,
-      pendingCutCard: null,
+      pendingCutCard: this.pendingCutCard,
+      cutterSuit: this.pendingCutCard?.suit ?? null,
       winnerUid: this.winnerUid,
       winnerName: this.winnerName,
       winReason: this.winReason,
@@ -538,7 +545,8 @@ export class LocalTableEngine {
         this.activeSuit,
         this.pendingDrawCount,
         this.rules,
-        hand.length
+        hand.length,
+        this.pendingCutCard
       )
     ) {
       return;
@@ -554,16 +562,27 @@ export class LocalTableEngine {
       this.status = 'completed';
       this.winnerUid = currentSeat.uid;
       this.winnerName = currentSeat.displayName;
-      this.winReason = `${currentSeat.displayName} emptied their hand on ${card.rank} of ${SUIT_LABELS[card.suit]}!`;
+      this.winReason = `${currentSeat.displayName} emptied their hand on ${card.rank === 'JOKER' ? 'Joker' : `${card.rank} of ${SUIT_LABELS[card.suit]}`}!`;
       this.lastActionText = this.winReason;
       this.emitState();
       return;
     }
 
-    if (card.rank === '7' && card.suit === 'diamonds' && this.pendingDrawCount > 0 && this.rules.sevenOfDiamondsCutter) {
+    if (
+      card.rank === '7' &&
+      (card.suit === 'diamonds' || (this.pendingCutCard && card.suit === this.pendingCutCard.suit)) &&
+      this.pendingDrawCount > 0 &&
+      this.rules.sevenOfDiamondsCutter
+    ) {
       this.pendingDrawCount = 0;
       this.activeSuit = card.suit;
-      this.lastActionText = `${currentSeat.displayName} cut the penalty with 7♦!`;
+      this.lastActionText = `${currentSeat.displayName} cut the penalty with 7${SUIT_SYMBOLS[card.suit]}!`;
+      this.advanceMatatuTurn(1);
+    } else if (card.rank === 'JOKER' && this.rules.jokersEnabled !== false) {
+      this.pendingDrawCount += 5;
+      this.activeSuit = chosenSuit || card.suit;
+      const jokerLabel = card.suit === 'hearts' || card.suit === 'diamonds' ? 'Red Joker' : 'Black Joker';
+      this.lastActionText = `${currentSeat.displayName} dropped ${jokerLabel} (+${this.pendingDrawCount} penalty) — Suit: ${SUIT_LABELS[this.activeSuit]}!`;
       this.advanceMatatuTurn(1);
     } else if (card.rank === '2') {
       this.pendingDrawCount += 2;
@@ -816,17 +835,37 @@ export class LocalTableEngine {
       if (this.status !== 'in_progress' || this.seats[this.turnIndex]?.uid !== seat.uid) return;
       const hand = this.handsByUid[seat.uid] || [];
       const topCard = this.discardPile[this.discardPile.length - 1] || null;
-      const playable = hand.find((c) =>
-        isCardPlayable(c, topCard, this.activeSuit, this.pendingDrawCount, this.rules, hand.length)
+      const playableList = hand.filter((c) =>
+        isCardPlayable(
+          c,
+          topCard,
+          this.activeSuit,
+          this.pendingDrawCount,
+          this.rules,
+          hand.length,
+          this.pendingCutCard
+        )
       );
+      const playable =
+        playableList.find((c) => c.rank !== 'JOKER' && c.rank !== 'A') ||
+        playableList.find((c) => c.rank !== 'JOKER') ||
+        playableList[0];
       if (playable) {
-        const chosenSuit = playable.rank === 'A' ? hand[0]?.suit || 'spades' : undefined;
+        let chosenSuit: Suit | undefined;
+        if (playable.rank === 'A' || playable.rank === 'JOKER') {
+          const remaining = hand.filter((c) => c.id !== playable.id && c.rank !== 'JOKER');
+          const suitCounts: Record<Suit, number> = { spades: 0, hearts: 0, clubs: 0, diamonds: 0 };
+          for (const c of remaining) {
+            suitCounts[c.suit] += 1;
+          }
+          chosenSuit = (Object.entries(suitCounts).sort((a, b) => b[1] - a[1])[0]?.[0] as Suit) || 'spades';
+        }
         if (hand.length === 2 && seat.isBot) {
           seat.calledLastCard = true;
         }
         this.playMatatuCard(seat.uid, playable.id, chosenSuit);
         const persona = this.botPersonas[seat.uid];
-        if (persona && playable.rank === '2' && Math.random() < 0.35) {
+        if (persona && (playable.rank === '2' || playable.rank === 'JOKER') && Math.random() < 0.45) {
           this.opts.onChat({
             id: `chat_react_${Date.now()}`,
             roomId: this.opts.roomId,

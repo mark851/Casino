@@ -278,7 +278,9 @@ export const GameTablePage: React.FC = () => {
           const act = (gameState.lastActionText || '').toLowerCase();
           if (act.includes('cut the penalty') || act.includes('7♦')) {
             soundFx.play('matatu-cutter');
-          } else if (/drew\s+[2-9]/.test(act)) {
+          } else if (act.includes('joker')) {
+            soundFx.play('matatu-joker');
+          } else if (/drew\s+(?:[2-9]|\d{2,})/.test(act)) {
             soundFx.play('matatu-penalty');
           } else if (act.includes('penalty')) {
             soundFx.play('matatu-attack-2');
@@ -492,12 +494,16 @@ export const GameTablePage: React.FC = () => {
         if (liveGameId !== gameState.gameId) {
           markMatchStaked(`${gameState.roomId}:${gameState.gameId}`);
         }
-        soundFx.play('match');
+        if (gameState.gameType && gameState.gameType !== 'matatu') {
+          soundFx.play('match');
+        }
         activeEngine.handleCommand({ type: 'START_GAME', entryFeeUgx: amountToPay });
       } else {
         pendingStartRef.current = { entryFeeUgx: amountToPay };
         markMatchStaked(`${gameState.roomId}:${gameState.gameId}`);
-        soundFx.play('match');
+        if (gameState.gameType && gameState.gameType !== 'matatu') {
+          soundFx.play('match');
+        }
       }
     } catch (err) {
       setStakeError(extractWalletErrorMessage(err, 'Unable to lock table stake.'));
@@ -544,7 +550,9 @@ export const GameTablePage: React.FC = () => {
           gameState.topDiscard,
           gameState.activeSuit,
           gameState.pendingDrawCount,
-          gameState.rules
+          gameState.rules,
+          gameState.yourHand.length,
+          gameState.pendingCutCard
         )
       ) {
         set.add(c.id);
@@ -555,7 +563,7 @@ export const GameTablePage: React.FC = () => {
 
   const handleCardClick = (card: PlayingCardType) => {
     if (!hasStaked || !isYourTurn || !playableCardIds.has(card.id)) return;
-    if (card.rank === 'A') {
+    if (card.rank === 'A' || card.rank === 'JOKER') {
       setPendingAceCard(card);
       return;
     }
@@ -1137,13 +1145,15 @@ export const GameTablePage: React.FC = () => {
         </aside>
       </main>
 
-      {/* Ace Wild Suit Selector Modal */}
+      {/* Ace / Joker Wild Suit Selector Modal */}
       {pendingAceCard && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="emerald-card-surface rounded-2xl border border-[#FFD76A]/65 p-6 max-w-sm w-full space-y-4 text-center shadow-2xl">
             <h3 className="font-display text-xl font-bold text-[#FFD76A]">Declare Active Suit</h3>
             <p className="text-xs text-neutral-300">
-              You played an Ace! Choose the suit that the next player must match.
+              {pendingAceCard.rank === 'JOKER'
+                ? 'You dropped a Joker (+5 Penalty)! Choose the next active suit.'
+                : 'You played an Ace! Choose the suit that the next player must match.'}
             </p>
             <div className="grid grid-cols-2 gap-3">
               {SUITS.map((s: Suit) => {

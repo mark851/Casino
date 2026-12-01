@@ -108,7 +108,8 @@ export const AdminGamesPage: React.FC = () => {
         {msg && <p className="text-xs text-[#FFD76A]">{msg}</p>}
         <div className="space-y-3 text-sm">
           {[
-            { key: 'sevenOfDiamondsCutter', label: '7 of Diamonds cuts pending Draw +2' },
+            { key: 'jokersEnabled', label: 'Include 2 Jokers (Wild Suit +5 Penalty Bomb)' },
+            { key: 'sevenOfDiamondsCutter', label: '7 of Diamonds cuts pending Draw +2/+5' },
             { key: 'allowStackingTwos', label: 'Allow stacking 2s (+2 -> +4)' },
             { key: 'aceWildOnAnyCard', label: 'Ace acts as Wild Suit Selector' },
             { key: 'jackSkipsTurn', label: 'Jack skips next player' },

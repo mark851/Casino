@@ -169,6 +169,18 @@ export const HowToPlayPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            <div className="flex items-start gap-4 md:col-span-2">
+              <PlayingCard card={{ id: 'rule_joker', rank: 'JOKER', suit: 'hearts' }} size="sm" />
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-white">Joker (Wild +5 Penalty Bomb)</h3>
+                <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+                  {rules.jokersEnabled !== false
+                    ? 'Active (2 Jokers in deck): Playable anytime—even to stack onto a Draw +2—forcing the next player to draw +5 cards (or cut with 7♦) while declaring the next active suit.'
+                    : 'Jokers are currently disabled in platform rules.'}
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">

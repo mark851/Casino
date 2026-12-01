@@ -1,10 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Crown, RotateCcw, RotateCw, Sparkles, Volume2, Zap } from 'lucide-react';
 import { PlayingCard, type CardDeckVariant } from './PlayingCard';
 import { ThreeMatatuTable } from './three/ThreeMatatuTable';
 import { useGameFullscreen } from '../hooks/useGameFullscreen';
 import { SUIT_LABELS, SUIT_SYMBOLS } from '../shared/matatuRules';
-import { FUNNY_SOUND_CLIPS, soundFx } from '../utils/sound';
+import { FUNNY_SOUND_CLIPS, soundFx, type SoundEffectId } from '../utils/sound';
 import tileMatatuRoyaleImg from '../assets/images/tile_matatu_royale_1794598741250.jpg';
 import tileMatatuBlitzImg from '../assets/images/tile_matatu_blitz_1794598742191.jpg';
 import type { PlayingCard as PlayingCardType, SanitizedGameState } from '../shared/types';
@@ -46,8 +46,18 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
 }) => {
   const localContainerRef = useRef<HTMLDivElement | null>(null);
   const localFs = useGameFullscreen(localContainerRef);
+  const [activeSoundId, setActiveSoundId] = useState<SoundEffectId | null>(null);
   const effectiveFullscreen = onToggleFullscreen ? isFullscreen : localFs.isFullscreen;
   const handleToggleFullscreen = onToggleFullscreen ?? (() => void localFs.toggleFullscreen());
+
+  const handlePlayTikTokSound = (id: SoundEffectId) => {
+    if (soundFx.isMuted()) soundFx.setMuted(false);
+    setActiveSoundId(id);
+    soundFx.play(id);
+    window.setTimeout(() => {
+      setActiveSoundId((prev) => (prev === id ? null : prev));
+    }, 850);
+  };
 
   const activeVariant: CardDeckVariant =
     variant ?? (/\bblitz\b/i.test(gameState.roomName || '') ? 'blitz' : 'royale');
@@ -58,6 +68,13 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
   const primaryOpponent = opponentSeats[0];
   const isRedActiveSuit = gameState.activeSuit === 'hearts' || gameState.activeSuit === 'diamonds';
   const reversed = gameState.direction === -1;
+  const displayCard = gameState.pendingCutCard ?? null;
+  const displayCardLabel = displayCard
+    ? `${displayCard.rank === 'JOKER' ? 'JKR' : displayCard.rank}${SUIT_SYMBOLS[displayCard.suit]}`
+    : 'K♦';
+  const isRedDisplay = displayCard
+    ? displayCard.suit === 'hearts' || displayCard.suit === 'diamonds'
+    : true;
 
   return (
     <div
@@ -207,6 +224,13 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
                   {reversed ? <RotateCcw className="h-3 w-3 text-[#FFD76A]" /> : <RotateCw className="h-3 w-3 text-[#FFD76A]" />}
                   <span>{reversed ? 'Reversed' : 'Clockwise'}</span>
                 </span>
+                <span className="text-amber-300/40" aria-hidden="true">·</span>
+                <span className="text-amber-100/85 font-medium">
+                  Display{' '}
+                  <span className={`font-bold ml-0.5 ${isRedDisplay ? 'text-red-300' : 'text-[#FFD76A]'}`}>
+                    {displayCardLabel}
+                  </span>
+                </span>
                 <span className="text-amber-300/40 hidden md:inline" aria-hidden="true">·</span>
                 <span className="hidden md:inline text-amber-100/85">
                   Stake{' '}
@@ -245,25 +269,29 @@ export const MatatuTableView: React.FC<MatatuTableViewProps> = ({
             </div>
           )}
 
-          {/* Funny Matatu Reaction Sounds Bar */}
+          {/* TikTok Original Funny Sounds Bar */}
           <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#733D19]/50 bg-[#190C04]/90 px-3 py-2">
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFD76A] mr-1">
               <Volume2 className="h-3.5 w-3.5" />
-              <span>TikTok SFX:</span>
+              <span>TikTok Sounds:</span>
             </span>
-            {FUNNY_SOUND_CLIPS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (soundFx.isMuted()) soundFx.setMuted(false);
-                  soundFx.play(item.id);
-                }}
-                className="rounded-lg border border-[#8D5224]/55 bg-[#2A1407] px-2.5 py-1 text-[11px] font-bold text-amber-100 hover:border-[#FFD76A] hover:bg-[#42200B] active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-              >
-                {item.label}
-              </button>
-            ))}
+            {FUNNY_SOUND_CLIPS.map((item) => {
+              const playing = activeSoundId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handlePlayTikTokSound(item.id)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+                    playing
+                      ? 'border-[#9CE800] bg-[#0B4A2B] text-[#9CE800] shadow-[0_0_12px_rgba(156,232,0,0.35)]'
+                      : 'border-[#8D5224]/55 bg-[#2A1407] text-amber-100 hover:border-[#FFD76A] hover:bg-[#42200B]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

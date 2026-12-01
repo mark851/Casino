@@ -12,7 +12,8 @@ export type Rank =
   | '10'
   | 'J'
   | 'Q'
-  | 'K';
+  | 'K'
+  | 'JOKER';
 
 export interface PlayingCard {
   id: string;
@@ -153,6 +154,7 @@ export interface MatatuRulesConfig {
   aceWildOnAnyCard: boolean;
   threeDrawPenalty: boolean;
   allowFinishOnSpecialCard: boolean;
+  jokersEnabled?: boolean;
   turnTimeoutSeconds: number;
 }
 

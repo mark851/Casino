@@ -152,6 +152,54 @@ const CardCenterFace: React.FC<{
   const robeCrimson = '#9E1B1E';
   const robeNavy = '#172554';
 
+  if (card.rank === 'JOKER') {
+    const jokerMain = isRed ? '#DC1414' : isBlitzObsidian ? '#FFD96E' : '#111827';
+    const jokerAccent = isRed ? '#F59E0B' : '#D4AF37';
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center">
+        <svg viewBox="0 0 64 96" className="h-full w-full" aria-hidden="true">
+          <defs>
+            <linearGradient id={`jkrGrad_${courtUid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={jokerAccent} />
+              <stop offset="50%" stopColor={jokerMain} />
+              <stop offset="100%" stopColor={jokerAccent} />
+            </linearGradient>
+          </defs>
+          {/* Jester Three-Peak Crown */}
+          <path
+            d="M16 54 C14 36 22 25 32 38 C32 20 32 16 32 16 C32 16 32 20 32 38 C42 25 50 36 48 54 Z"
+            fill={`url(#jkrGrad_${courtUid})`}
+            stroke={jokerMain}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="15" cy="31" r="3.4" fill={jokerAccent} />
+          <circle cx="32" cy="14" r="3.8" fill={jokerAccent} />
+          <circle cx="49" cy="31" r="3.4" fill={jokerAccent} />
+          {/* Crown Collar & Star */}
+          <rect x="16" y="54" width="32" height="6" rx="2.5" fill={jokerMain} />
+          <polygon
+            points="32,63 34.4,68.2 40,68.8 35.8,72.4 37,78 32,75 27,78 28.2,72.4 24,68.8 29.6,68.2"
+            fill={jokerAccent}
+          />
+          {size !== 'xs' && (
+            <text
+              x="32"
+              y="88"
+              textAnchor="middle"
+              fill={jokerMain}
+              fontSize="9"
+              fontWeight="900"
+              letterSpacing="1.2"
+            >
+              JOKER
+            </text>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
   if (variant === 'classic') {
     return (
       <div className="flex h-full w-full items-center justify-center">
@@ -862,7 +910,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       onDoubleClick={onDoubleClick}
       disabled={onClick ? disabled : undefined}
       aria-pressed={onClick ? selected : undefined}
-      aria-label={`${card.rank} of ${card.suit} (${suitSymbol})${playable ? ' — Playable' : ''}${selected ? ' — Selected' : ''}`}
+      aria-label={
+        card.rank === 'JOKER'
+          ? `${isRed ? 'Red' : 'Black'} Joker (+5 Wild)${playable ? ' — Playable' : ''}${selected ? ' — Selected' : ''}`
+          : `${card.rank} of ${card.suit} (${suitSymbol})${playable ? ' — Playable' : ''}${selected ? ' — Selected' : ''}`
+      }
       className={`${SIZE_CLASSES[size]} ${interactiveClasses} ${stateClasses} relative ${cardBgClass} ${indexPadding} text-left transition-[transform,box-shadow,opacity] duration-150 ease-out border select-none shrink-0 ${className}`}
     >
       {/* Subtle Paper / Foil Edge Hairline */}
@@ -879,27 +931,35 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       <div className={`relative z-10 flex flex-col items-center leading-none w-fit ${suitTextColor}`}>
         <span
           className={`font-casino font-extrabold leading-[0.95] ${
-            isClassic && card.rank === '10'
+            card.rank === 'JOKER'
+              ? 'tracking-[-0.04em] text-[0.78em]'
+              : isClassic && card.rank === '10'
               ? 'tracking-[-0.09em] text-[1.02em]'
               : 'tracking-tight text-[1.15em]'
           }`}
         >
-          {card.rank}
+          {card.rank === 'JOKER' ? 'JKR' : card.rank}
         </span>
-        <SuitVector
-          suit={card.suit}
-          className={
-            size === 'xs'
-              ? 'h-2 w-2 mt-0.5'
-              : size === 'sm'
-              ? 'h-2.5 w-2.5 mt-0.5'
-              : size === 'lg'
-              ? 'h-3.5 w-3.5 mt-0.5'
-              : 'h-3 w-3 mt-0.5'
-          }
-          strokeColor={isBlitzObsidian ? '#A37B1A' : undefined}
-          strokeWidth={isBlitzObsidian ? 0.5 : 0}
-        />
+        {card.rank === 'JOKER' ? (
+          <span className={size === 'xs' ? 'text-[8px] leading-none mt-0.5' : 'text-[10px] leading-none mt-0.5'}>
+            ★
+          </span>
+        ) : (
+          <SuitVector
+            suit={card.suit}
+            className={
+              size === 'xs'
+                ? 'h-2 w-2 mt-0.5'
+                : size === 'sm'
+                ? 'h-2.5 w-2.5 mt-0.5'
+                : size === 'lg'
+                ? 'h-3.5 w-3.5 mt-0.5'
+                : 'h-3 w-3 mt-0.5'
+            }
+            strokeColor={isBlitzObsidian ? '#A37B1A' : undefined}
+            strokeWidth={isBlitzObsidian ? 0.5 : 0}
+          />
+        )}
       </div>
 
       {/* Interior Precision Pip / Court / Ace Canvas */}
@@ -914,19 +974,25 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         >
           <span
             className={`font-casino font-extrabold leading-[0.95] ${
-              isClassic && card.rank === '10'
+              card.rank === 'JOKER'
+                ? 'tracking-[-0.04em] text-[0.78em]'
+                : isClassic && card.rank === '10'
                 ? 'tracking-[-0.09em] text-[1.02em]'
                 : 'tracking-tight text-[1.15em]'
             }`}
           >
-            {card.rank}
+            {card.rank === 'JOKER' ? 'JKR' : card.rank}
           </span>
-          <SuitVector
-            suit={card.suit}
-            className={size === 'sm' ? 'h-2.5 w-2.5 mt-0.5' : size === 'lg' ? 'h-3.5 w-3.5 mt-0.5' : 'h-3 w-3 mt-0.5'}
-            strokeColor={isBlitzObsidian ? '#A37B1A' : undefined}
-            strokeWidth={isBlitzObsidian ? 0.5 : 0}
-          />
+          {card.rank === 'JOKER' ? (
+            <span className="text-[10px] leading-none mt-0.5">★</span>
+          ) : (
+            <SuitVector
+              suit={card.suit}
+              className={size === 'sm' ? 'h-2.5 w-2.5 mt-0.5' : size === 'lg' ? 'h-3.5 w-3.5 mt-0.5' : 'h-3 w-3 mt-0.5'}
+              strokeColor={isBlitzObsidian ? '#A37B1A' : undefined}
+              strokeWidth={isBlitzObsidian ? 0.5 : 0}
+            />
+          )}
         </div>
       )}
     </Tag>

@@ -260,6 +260,80 @@ function createClassicCardFaceTexture(
   ctx.roundRect(10, 10, w - 20, h - 20, 40);
   ctx.stroke();
 
+  if (card.rank === 'JOKER') {
+    const goldColor = '#D97706';
+    const cx = w / 2;
+    const cy = h / 2 - 30;
+
+    // Top-left & bottom-right JKR + ★ corners
+    const drawCorner = () => {
+      ctx.fillStyle = inkColor;
+      ctx.font = 'bold 84px "Trebuchet MS", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('JKR', 0, 0);
+      ctx.fillStyle = goldColor;
+      ctx.font = 'bold 64px "Trebuchet MS", Arial, sans-serif';
+      ctx.fillText('★', 0, 92);
+    };
+    ctx.save();
+    ctx.translate(92, 42);
+    drawCorner();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(w - 92, h - 42);
+    ctx.rotate(Math.PI);
+    drawCorner();
+    ctx.restore();
+
+    // Center Royal Jester Hat + Crown Band + Badge
+    const hatGrad = ctx.createLinearGradient(cx, cy - 170, cx, cy + 120);
+    hatGrad.addColorStop(0, goldColor);
+    hatGrad.addColorStop(0.55, inkColor);
+    hatGrad.addColorStop(1, inkColor);
+
+    ctx.fillStyle = hatGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx - 150, cy + 60);
+    ctx.bezierCurveTo(cx - 175, cy - 120, cx - 75, cy - 165, cx, cy - 45);
+    ctx.bezierCurveTo(cx - 10, cy - 190, cx + 10, cy - 190, cx, cy - 45);
+    ctx.bezierCurveTo(cx + 75, cy - 165, cx + 175, cy - 120, cx + 150, cy + 60);
+    ctx.closePath();
+    ctx.fill();
+
+    // Jester bells
+    [
+      [cx - 154, cy - 92],
+      [cx, cy - 172],
+      [cx + 154, cy - 92],
+    ].forEach(([bx, by]) => {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(bx, by, 24, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Collar bar
+    ctx.fillStyle = inkColor;
+    ctx.beginPath();
+    ctx.roundRect(cx - 155, cy + 62, 310, 42, 16);
+    ctx.fill();
+
+    // Bold JOKER +5 title
+    ctx.fillStyle = inkColor;
+    ctx.font = 'bold 104px "Trebuchet MS", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('JOKER', cx, cy + 132);
+
+    ctx.fillStyle = goldColor;
+    ctx.font = 'bold 52px "Trebuchet MS", Arial, sans-serif';
+    ctx.fillText('WILD · +5', cx, cy + 250);
+
+    return configureTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
+  }
+
   // Top-left corner rank + pip
   ctx.fillStyle = inkColor;
   ctx.font = 'bold 138px "Trebuchet MS", Arial, sans-serif';
@@ -1262,6 +1336,18 @@ export const ThreeMatatuTable: React.FC<ThreeMatatuTableProps> = ({
               {activeSuitSymbol} {activeSuitLabel}
             </strong>
           </span>
+          {gameState.pendingCutCard && (
+            <>
+              <span className="text-amber-300/50">·</span>
+              <span>
+                Display:{' '}
+                <strong className="text-[#9CE800]">
+                  {gameState.pendingCutCard.rank}
+                  {SUIT_SYMBOLS[gameState.pendingCutCard.suit]}
+                </strong>
+              </span>
+            </>
+          )}
           <span className="text-amber-300/50">·</span>
           <span>
             {gameState.seats.length}-Player Table · Click Deck to draw or green-ringed Cards to play

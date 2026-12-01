@@ -10,24 +10,27 @@ export type SoundEffectId =
   | 'ludo-home'
   | 'ludo-six'
   | 'tiktok-vine-boom'
-  | 'tiktok-bruh'
-  | 'tiktok-bonk'
-  | 'tiktok-airhorn'
-  | 'tiktok-emotional'
   | 'tiktok-oh-no'
+  | 'tiktok-emotional'
+  | 'tiktok-robert-weide'
+  | 'tiktok-side-eye'
   | 'tiktok-why-running'
   | 'tiktok-heheheha'
-  | 'tiktok-slip'
-  | 'tiktok-violin'
-  | 'tiktok-badum'
-  | 'tiktok-cut-g'
+  | 'tiktok-risitas'
+  | 'tiktok-bruh'
+  | 'tiktok-rizz'
+  | 'tiktok-nani'
+  | 'tiktok-dog-doin'
+  | 'tiktok-wait-minute'
+  | 'tiktok-siuuu'
+  | 'tiktok-coffin'
   | 'tiktok-fart'
-  | 'tiktok-lets-go'
-  | 'tiktok-wait-what'
+  | 'tiktok-fail'
   | 'tiktok-metal-pipe'
-  | 'tiktok-wasted'
-  | 'tiktok-oof'
-  | 'tiktok-kids-yay'
+  | 'tiktok-taco-bell'
+  | 'tiktok-violin'
+  | 'tiktok-moments'
+  | 'tiktok-pop-cat'
   | 'matatu-deal'
   | 'matatu-play'
   | 'matatu-draw'
@@ -38,6 +41,7 @@ export type SoundEffectId =
   | 'matatu-again'
   | 'matatu-ace'
   | 'matatu-cutter'
+  | 'matatu-joker'
   | 'matatu-kadi-moja'
   | 'matatu-laugh'
   | 'matatu-fart'
@@ -45,58 +49,84 @@ export type SoundEffectId =
   | 'matatu-lose'
   | 'click';
 
-const SOUND_MP3_FILES: Partial<Record<SoundEffectId, { file: string; volume?: number }>> = {
-  // Direct TikTok Meme Soundboard IDs
+const SOUND_MP3_FILES: Record<SoundEffectId, { file: string; volume?: number }> = {
+  // Genuine TikTok Original Viral Funny Sounds
   'tiktok-vine-boom': { file: 'vine-boom.mp3', volume: 0.9 },
-  'tiktok-bruh': { file: 'bruh.mp3', volume: 0.9 },
-  'tiktok-bonk': { file: 'bonk.mp3', volume: 0.95 },
-  'tiktok-airhorn': { file: 'airhorn.mp3', volume: 0.75 },
-  'tiktok-emotional': { file: 'emotional-damage.mp3', volume: 0.85 },
-  'tiktok-oh-no': { file: 'oh-no.mp3', volume: 0.8 },
+  'tiktok-oh-no': { file: 'oh-no.mp3', volume: 0.85 },
+  'tiktok-emotional': { file: 'emotional-damage.mp3', volume: 0.9 },
+  'tiktok-robert-weide': { file: 'robert-weide.mp3', volume: 0.85 },
+  'tiktok-side-eye': { file: 'bombastic-side-eye.mp3', volume: 0.9 },
   'tiktok-why-running': { file: 'why-running.mp3', volume: 0.9 },
   'tiktok-heheheha': { file: 'heheheha.mp3', volume: 0.9 },
-  'tiktok-slip': { file: 'goofy-slip.mp3', volume: 0.85 },
-  'tiktok-violin': { file: 'sad-violin.mp3', volume: 0.8 },
-  'tiktok-badum': { file: 'badumtss.mp3', volume: 0.85 },
-  'tiktok-cut-g': { file: 'cut-g.mp3', volume: 0.85 },
-  'tiktok-fart': { file: 'fart-reverb.mp3', volume: 0.85 },
-  'tiktok-lets-go': { file: 'lets-go.mp3', volume: 0.85 },
-  'tiktok-wait-what': { file: 'wait-what.mp3', volume: 0.85 },
-  'tiktok-metal-pipe': { file: 'metal-pipe.mp3', volume: 0.65 },
-  'tiktok-wasted': { file: 'wasted.mp3', volume: 0.8 },
-  'tiktok-oof': { file: 'oof.mp3', volume: 0.9 },
-  'tiktok-kids-yay': { file: 'kids-yay.mp3', volume: 0.8 },
+  'tiktok-risitas': { file: 'risitas-laugh.mp3', volume: 0.88 },
+  'tiktok-bruh': { file: 'bruh.mp3', volume: 0.9 },
+  'tiktok-rizz': { file: 'rizz.mp3', volume: 0.85 },
+  'tiktok-nani': { file: 'nani.mp3', volume: 0.88 },
+  'tiktok-dog-doin': { file: 'what-the-dog-doin.mp3', volume: 0.9 },
+  'tiktok-wait-minute': { file: 'wait-a-minute.mp3', volume: 0.88 },
+  'tiktok-siuuu': { file: 'siuuu.mp3', volume: 0.88 },
+  'tiktok-coffin': { file: 'coffin-dance.mp3', volume: 0.85 },
+  'tiktok-fart': { file: 'fart-reverb.mp3', volume: 0.88 },
+  'tiktok-fail': { file: 'spongebob-fail.mp3', volume: 0.85 },
+  'tiktok-metal-pipe': { file: 'metal-pipe.mp3', volume: 0.72 },
+  'tiktok-taco-bell': { file: 'taco-bell.mp3', volume: 0.85 },
+  'tiktok-violin': { file: 'sad-violin.mp3', volume: 0.84 },
+  'tiktok-moments': { file: 'a-few-moments-later.mp3', volume: 0.9 },
+  'tiktok-pop-cat': { file: 'pop-cat.mp3', volume: 0.88 },
 
-  // Matatu Gameplay Events Mapped to Real TikTok Clips
-  'matatu-deal': { file: 'lets-go.mp3', volume: 0.82 },
-  'matatu-draw': { file: 'goofy-slip.mp3', volume: 0.82 },
+  // Matatu Gameplay Events -> 100% TikTok Original Funny Sounds (Zero synth tones)
+  'matatu-deal': { file: 'a-few-moments-later.mp3', volume: 0.88 },
+  'matatu-play': { file: 'pop-cat.mp3', volume: 0.85 },
+  'matatu-draw': { file: 'bruh.mp3', volume: 0.88 },
   'matatu-attack-2': { file: 'vine-boom.mp3', volume: 0.92 },
-  'matatu-penalty': { file: 'emotional-damage.mp3', volume: 0.88 },
-  'matatu-skip': { file: 'bonk.mp3', volume: 0.95 },
-  'matatu-reverse': { file: 'why-running.mp3', volume: 0.88 },
-  'matatu-again': { file: 'heheheha.mp3', volume: 0.88 },
-  'matatu-ace': { file: 'bruh.mp3', volume: 0.88 },
-  'matatu-cutter': { file: 'cut-g.mp3', volume: 0.88 },
-  'matatu-kadi-moja': { file: 'oh-no.mp3', volume: 0.8 },
-  'matatu-laugh': { file: 'heheheha.mp3', volume: 0.9 },
-  'matatu-fart': { file: 'fart-reverb.mp3', volume: 0.85 },
-  'matatu-win': { file: 'kids-yay.mp3', volume: 0.85 },
-  'matatu-lose': { file: 'sad-violin.mp3', volume: 0.82 },
+  'matatu-penalty': { file: 'emotional-damage.mp3', volume: 0.9 },
+  'matatu-skip': { file: 'bombastic-side-eye.mp3', volume: 0.9 },
+  'matatu-reverse': { file: 'why-running.mp3', volume: 0.9 },
+  'matatu-again': { file: 'heheheha.mp3', volume: 0.9 },
+  'matatu-ace': { file: 'rizz.mp3', volume: 0.85 },
+  'matatu-cutter': { file: 'nani.mp3', volume: 0.88 },
+  'matatu-joker': { file: 'coffin-dance.mp3', volume: 0.88 },
+  'matatu-kadi-moja': { file: 'oh-no.mp3', volume: 0.86 },
+  'matatu-laugh': { file: 'risitas-laugh.mp3', volume: 0.88 },
+  'matatu-fart': { file: 'fart-reverb.mp3', volume: 0.88 },
+  'matatu-win': { file: 'siuuu.mp3', volume: 0.9 },
+  'matatu-lose': { file: 'robert-weide.mp3', volume: 0.86 },
+
+  // Core Table, Chat & Ludo Effects -> Real Audio Clips (Zero synth tones)
+  'card-flip': { file: 'card-swap.mp3', volume: 0.8 },
+  'card-draw': { file: 'card-swap.mp3', volume: 0.8 },
+  'chat-pop': { file: 'pop-cat.mp3', volume: 0.65 },
+  match: { file: 'rizz.mp3', volume: 0.82 },
+  win: { file: 'siuuu.mp3', volume: 0.88 },
+  'ludo-roll': { file: 'card-swap.mp3', volume: 0.72 },
+  'ludo-move': { file: 'pop-cat.mp3', volume: 0.75 },
+  'ludo-capture': { file: 'vine-boom.mp3', volume: 0.9 },
+  'ludo-home': { file: 'taco-bell.mp3', volume: 0.85 },
+  'ludo-six': { file: 'heheheha.mp3', volume: 0.86 },
+  click: { file: 'card-swap.mp3', volume: 0.65 },
 };
 
 export const FUNNY_SOUND_CLIPS: Array<{ id: SoundEffectId; label: string }> = [
   { id: 'tiktok-vine-boom', label: '💀 Vine Boom' },
-  { id: 'tiktok-bruh', label: '😤 Bruh' },
+  { id: 'tiktok-oh-no', label: '😱 Oh No' },
   { id: 'tiktok-emotional', label: '💥 Emotional Damage' },
-  { id: 'tiktok-bonk', label: '🔨 Bonk!' },
-  { id: 'tiktok-heheheha', label: '😂 Heheheha' },
+  { id: 'tiktok-robert-weide', label: '🎺 Robert B. Weide' },
+  { id: 'tiktok-side-eye', label: '👀 Bombastic Side Eye' },
   { id: 'tiktok-why-running', label: '🏃 Why Running?' },
-  { id: 'tiktok-oh-no', label: '😱 Oh No!' },
-  { id: 'tiktok-cut-g', label: '✂️ Cut G!' },
-  { id: 'tiktok-airhorn', label: '🚨 Airhorn' },
+  { id: 'tiktok-heheheha', label: '😂 Heheheha' },
+  { id: 'tiktok-risitas', label: '🤣 Risitas Laugh' },
+  { id: 'tiktok-bruh', label: '😤 Bruh' },
+  { id: 'tiktok-rizz', label: '😎 Rizz' },
+  { id: 'tiktok-nani', label: '⚡ NANI?!' },
+  { id: 'tiktok-dog-doin', label: '🐶 What The Dog Doin' },
+  { id: 'tiktok-wait-minute', label: '🤨 Wait A Minute' },
+  { id: 'tiktok-siuuu', label: '🐐 SIUUU!' },
+  { id: 'tiktok-coffin', label: '⚰️ Coffin Dance' },
+  { id: 'tiktok-fart', label: '💨 Fart Reverb' },
+  { id: 'tiktok-fail', label: '📉 Boo-Womp Fail' },
+  { id: 'tiktok-taco-bell', label: '🔔 Taco Bell' },
   { id: 'tiktok-metal-pipe', label: '🪴 Metal Pipe' },
   { id: 'tiktok-violin', label: '🎻 Sad Violin' },
-  { id: 'tiktok-fart', label: '💨 Fart Reverb' },
 ];
 
 class SoundEffectsManager {
@@ -225,7 +255,6 @@ class SoundEffectsManager {
   }
 
   private playMp3Clip(file: string, volume = 0.85): void {
-    // Stop any previous long meme clip so sounds never muddy together
     if (this.activeClipStopper) {
       try {
         this.activeClipStopper();
@@ -259,7 +288,7 @@ class SoundEffectsManager {
       return;
     }
 
-    // Immediate HTMLAudio playback while decoding buffer for future instant hits
+    // Immediate HTMLAudio playback while caching decoded WebAudio buffer
     void this.loadAndDecode(file);
     if (typeof Audio !== 'undefined') {
       const urls = this.resolveSoundUrls(file);
@@ -288,81 +317,9 @@ class SoundEffectsManager {
 
   play(effect: SoundEffectId): void {
     if (this.muted) return;
-
     const clip = SOUND_MP3_FILES[effect];
-    if (clip) {
-      this.playMp3Clip(clip.file, clip.volume ?? 0.85);
-      return;
-    }
-
-    const ctx = this.getContext();
-    if (!ctx) return;
-
-    try {
-      const now = ctx.currentTime;
-      const playTone = (
-        freq: number,
-        dur: number,
-        delay = 0,
-        type: OscillatorType = 'sine',
-        gainVal = 0.08
-      ) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now + delay);
-        gain.gain.setValueAtTime(gainVal, now + delay);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + delay);
-        osc.stop(now + delay + dur);
-      };
-
-      switch (effect) {
-        case 'matatu-play':
-          // Quick crisp card slap snap
-          playTone(320, 0.045, 0, 'triangle', 0.12);
-          playTone(620, 0.05, 0.025, 'sine', 0.1);
-          break;
-        case 'win':
-          playTone(523.25, 0.14, 0, 'triangle', 0.12);
-          playTone(659.25, 0.14, 0.11, 'triangle', 0.12);
-          playTone(783.99, 0.25, 0.22, 'triangle', 0.14);
-          break;
-        case 'ludo-capture':
-          playTone(440, 0.09, 0, 'sawtooth', 0.09);
-          playTone(220, 0.16, 0.08, 'sawtooth', 0.09);
-          break;
-        case 'ludo-home':
-          playTone(587.33, 0.12, 0, 'sine', 0.1);
-          playTone(880, 0.2, 0.1, 'sine', 0.11);
-          break;
-        case 'ludo-six':
-          playTone(660, 0.1, 0, 'triangle', 0.1);
-          playTone(880, 0.14, 0.08, 'triangle', 0.1);
-          break;
-        case 'ludo-roll':
-          playTone(320, 0.06, 0, 'square', 0.05);
-          playTone(420, 0.06, 0.06, 'square', 0.05);
-          break;
-        case 'ludo-move':
-        case 'card-flip':
-          playTone(460, 0.07, 0, 'sine', 0.08);
-          break;
-        case 'chat-pop':
-          playTone(620, 0.06, 0, 'sine', 0.07);
-          break;
-        case 'match':
-          playTone(520, 0.1, 0, 'triangle', 0.09);
-          playTone(740, 0.14, 0.09, 'triangle', 0.09);
-          break;
-        default:
-          playTone(500, 0.05, 0, 'sine', 0.07);
-      }
-    } catch {
-      // Ignore WebAudio restriction errors
-    }
+    if (!clip) return;
+    this.playMp3Clip(clip.file, clip.volume ?? 0.85);
   }
 }
 
